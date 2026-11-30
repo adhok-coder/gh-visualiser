@@ -1,0 +1,136 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+:root {
+  --background: #0f0f0f;
+  --foreground: #e5e5e5;
+  --surface: #1a1a1a;
+  --surface-hover: #252525;
+  --border: #2a2a2a;
+  --accent: #4ade80;
+  --accent-muted: #22c55e;
+  --warning: #f59e0b;
+  --error: #ef4444;
+  --muted: #737373;
+
+  /* GH Component category colors */
+  --gh-params: #c8c8c8;
+  --gh-maths: #d4a574;
+  --gh-sets: #a0d0a0;
+  --gh-vector: #a0a0d0;
+  --gh-curve: #d0a0a0;
+  --gh-surface: #d0d0a0;
+  --gh-mesh: #a0d0d0;
+  --gh-intersect: #d0a0d0;
+  --gh-transform: #90b0d0;
+  --gh-display: #d09090;
+  --gh-script: #b0b0b0;
+  --gh-default: #808080;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-muted: var(--accent-muted);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-muted: var(--muted);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* React Flow Canvas Themes */
+.react-flow {
+  --xy-edge-stroke: #3f3f3f;
+  --xy-edge-stroke-selected: #2ea820;
+  --xy-controls-button-background-color: #1a1a1a;
+  --xy-controls-button-background-color-hover: #252525;
+  --xy-controls-button-color: #e5e5e5;
+  --xy-controls-button-border-color: #2a2a2a;
+}
+
+.react-flow.gh-canvas-classic {
+  --xy-background-color: #dbd6ca;
+  --xy-minimap-background-color: #e6e2d8;
+  --xy-minimap-mask-background-color: rgba(219, 214, 202, 0.65);
+}
+
+.react-flow.gh-canvas-dark {
+  --xy-background-color: #141414;
+  --xy-minimap-background-color: #1a1a1a;
+  --xy-minimap-mask-background-color: rgba(15, 15, 15, 0.7);
+}
+
+.react-flow__background {
+  z-index: -50 !important;
+  pointer-events: none !important;
+}
+
+.react-flow__minimap {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.sidebar-minimap .react-flow__panel,
+.sidebar-minimap .react-flow__minimap {
+  position: static !important;
+  margin: 0 !important;
+  width: 100% !important;
+  display: block;
+}
+
+.sidebar-minimap .react-flow__minimap-svg {
+  width: 100% !important;
+  height: 132px !important;
+}
+
+.react-flow__controls {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.react-flow__selection {
+  background: rgba(72, 201, 56, 0.12) !important;
+  border: 1.5px dashed #2ea820 !important;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--surface);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+/* Annotation highlight pulse */
+@keyframes pulse-highlight {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.4); }
+  50% { box-shadow: 0 0 0 6px rgba(74, 222, 128, 0); }
+}
+
+.node-highlight {
+  animation: pulse-highlight 1.5s ease-in-out 3;
+}

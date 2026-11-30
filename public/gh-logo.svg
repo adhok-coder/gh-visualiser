@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Background Gradient: Deep dark obsidian-emerald -->
+    <linearGradient id="bgGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B2415"/>
+      <stop offset="100%" stop-color="#04120A"/>
+    </linearGradient>
+
+    <!-- Inner Sheen Gradient -->
+    <linearGradient id="sheenGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Monogram Gradient (Mint Luminous) -->
+    <linearGradient id="ghGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#86EFAC"/>
+      <stop offset="50%" stop-color="#4ADE80"/>
+      <stop offset="100%" stop-color="#22C55E"/>
+    </linearGradient>
+
+    <!-- Grasshopper & Wire Accent Gradient -->
+    <linearGradient id="vectorGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#86EFAC"/>
+      <stop offset="100%" stop-color="#22C55E"/>
+    </linearGradient>
+
+    <!-- Precise Adobe CC Tile Clipping Mask -->
+    <clipPath id="tileClip">
+      <rect x="31" y="31" width="450" height="450" rx="97"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer Adobe CC Badge Shape -->
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="url(#bgGradient)" stroke="#4ADE80" stroke-width="16"/>
+
+  <!-- Clipped Interior Contents -->
+  <g clip-path="url(#tileClip)">
+    <!-- Ambient Inner Sheen -->
+    <rect x="31" y="31" width="450" height="450" fill="url(#sheenGradient)" pointer-events="none"/>
+
+    <!-- Subtle Node-Graph Grid Lines -->
+    <g stroke="#22C55E" stroke-opacity="0.15" stroke-width="1.5">
+      <line x1="31" y1="120" x2="481" y2="120"/>
+      <line x1="31" y1="210" x2="481" y2="210"/>
+      <line x1="31" y1="300" x2="481" y2="300"/>
+      <line x1="31" y1="390" x2="481" y2="390"/>
+      <line x1="120" y1="31" x2="120" y2="481"/>
+      <line x1="210" y1="31" x2="210" y2="481"/>
+      <line x1="300" y1="31" x2="300" y2="481"/>
+      <line x1="390" y1="31" x2="390" y2="481"/>
+    </g>
+
+    <!-- Parametric Solid Bezier Curve Canvas Wire & Sockets -->
+    <path d="M 108 148 C 190 132, 322 164, 404 148" fill="none" stroke="url(#vectorGreen)" stroke-width="3.5" stroke-opacity="0.75" stroke-linecap="round"/>
+    <circle cx="108" cy="148" r="6" fill="#0B2415" stroke="#4ADE80" stroke-width="3"/>
+    <circle cx="404" cy="148" r="6" fill="#0B2415" stroke="#4ADE80" stroke-width="3"/>
+
+    <!-- Minimalist Geometric Origami Side-Profile Grasshopper (Facing Right, Centered at x=256, y=108) -->
+    <g fill="none" stroke="url(#vectorGreen)" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Antennae sweeping up-and-left/right -->
+      <path d="M 292 92 C 304 78, 316 66, 328 54" stroke-width="3"/>
+      <path d="M 290 95 C 280 80, 268 70, 256 62" stroke-width="2.5"/>
+
+      <!-- Distinct triangular head on the right -->
+      <polygon points="280,88 298,98 286,112" fill="#22C55E" fill-opacity="0.4" stroke-width="3.5"/>
+
+      <!-- Sleek tapered body & folded wing facets -->
+      <polygon points="188,124 232,106 284,96 288,114 236,128 192,134" fill="#4ADE80" fill-opacity="0.25" stroke-width="3.5"/>
+      <polygon points="210,112 284,96 250,84" fill="#86EFAC" fill-opacity="0.35" stroke-width="3"/>
+
+      <!-- Iconic hind jumping leg (sharp angular chevron, NO curved loops) -->
+      <polyline points="234,116 262,68 280,136 284,136" stroke-width="4.5"/>
+      <line x1="280" y1="136" x2="286" y2="136" stroke-width="3.5"/>
+
+      <!-- Subtle front and middle legs beneath thorax -->
+      <polyline points="266,112 260,132 254,134" stroke-width="3"/>
+      <polyline points="240,118 232,134 226,135" stroke-width="3"/>
+    </g>
+
+    <!-- Crisp, Centered "Gh" Monogram (No offset duplicate outline, perfectly balanced) -->
+    <text x="256" y="370" text-anchor="middle" font-size="220" font-weight="800" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" letter-spacing="-8" fill="url(#ghGradient)">Gh</text>
+  </g>
+</svg>
