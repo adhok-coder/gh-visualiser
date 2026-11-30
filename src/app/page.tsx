@@ -261,7 +261,7 @@ export default function HomePage() {
         </div>
 
         <footer className="mt-16 text-center text-xs text-muted flex flex-wrap items-center justify-center gap-3">
-          <span>GH Visualiser · Thesis Project · 2026</span>
+          <span>GH Visualiser · Thesis Project · Created by Adhokshaja · 2026</span>
           <span>·</span>
           <Link href="/privacy" className="hover:text-foreground underline underline-offset-4">
             Privacy Policy
