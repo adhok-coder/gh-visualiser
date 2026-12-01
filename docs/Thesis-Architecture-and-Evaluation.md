@@ -106,6 +106,34 @@ Current bundled sample regression suite (`npm test` after latest feature additio
 
 ---
 
-## 6. Human User Study Status & Next Steps
+## 6. AI-Agentic Input & Concept Evaluation
+
+### 6.1 Concept Evaluation: GH Visualiser as an Agent-Ready Parametric Input Bridge
+In AI-assisted AEC workflows, large language models and autonomous coding agents cannot directly parse raw Deflate `.gh` binaries or infer logic from disconnected `InstanceGuid` strings. GH Visualiser addresses this concept gap in two directions:
+- **Structured Agent Context (`gh-visualiser/ai-graph/v1`):** `buildAIExportJson` ([ai-export.ts](../src/lib/analysis/ai-export.ts)) converts binary/XML Grasshopper files into deterministic, LLM-friendly JSON containing:
+  - `summary`: plain-English overview of component count, wire count, entry inputs, sliders, terminal outputs, top categories, and script nodes.
+  - `nodes`: resolved component names, nicknames, categories, enabled states, `inputs`/`outputs`, `embeddedData` (slider ranges/values, panel text, expressions), and human review `comments`.
+  - `connections`: denormalized edge descriptions (`from.fromParam -> to.toParam`) resolving cryptic parameter GUIDs into readable dataflow paths.
+  - `authorGroups` & `userUnderstandingGroups`: semantic sub-graph boundaries with reviewer descriptions.
+- **Bidirectional Agent-to-Grasshopper Loop:** Combined with `serializeDocumentToGhx` (`Copy GH`) and `Paste GH`, an AI agent or human reviewer can inspect topology, propose parameter/wiring adjustments in structured form, and copy clean `<Archive>` GHX XML back onto a live Grasshopper canvas.
+- **Current Concept Gap:** While the app outputs copyable/downloadable `ai-graph/v1` JSON interactively in the browser, it does not yet expose a headless HTTP/MCP tool endpoint or URL-addressable JSON serializer for shared definitions (`/api/shares/[slug]?format=ai-graph`).
+
+### 6.2 Live Website Agent-Readiness Audit (`Is Agentic`)
+An automated technical audit of **https://ghviz.vercel.app** via `npx is-agentic https://ghviz.vercel.app --json` (`scanned_at: 2026-12-01T09:57:51.949Z`, [Is Agentic Report](https://is-agentic.com/scan/ghviz.vercel.app)) scored the deployed web application at **`68 / 100`** (*"Important blockers remain"*):
+
+| Audit Tier | Earned / Available | Passing / Total | Key Observations |
+|---|---:|---:|---|
+| **Essential** | `60 / 80` | `4 / 6` | Clean `404` status (partial: no Markdown body on `Accept: text/markdown`); homepage fails `markdown-negotiation-vary` (`Accept: text/markdown` returns HTML without `Vary: Accept`). |
+| **Recommended** | `6.7 / 20` | `2 / 9` | Privacy page (`/privacy`) verified; missing `/llms.txt` agent instructions, `SoftwareApplication` JSON-LD, `/sitemap.xml`, canonical/`og:image`/`og:type` metadata, and `/about` + `/contact` trust pages. |
+| **Bonus** | `+1` | `4` positive signals | Additive machine-readability signals detected. |
+
+**Prioritized Remediation Path (to raise site agent-readiness above 90/100):**
+1. Add Next.js Routing Middleware supporting `Accept: text/markdown` (returning concise Markdown overview + `Vary: Accept`) on `/` and `404` responses.
+2. Publish `/llms.txt` documenting when AI agents should invoke GH Visualiser (`ai-graph/v1` schema, `/share/[id]` inspection, Grasshopper XML clipboard format).
+3. Add `SoftwareApplication` JSON-LD, `/sitemap.xml`, `<link rel="canonical">`, `og:image`/`og:type`, and `/about` + `/contact` pages.
+
+---
+
+## 7. Human User Study Status & Next Steps
 
 Empirical human-subjects evaluation has **not yet been conducted**; no participant timing, comprehension, or System Usability Scale (SUS) metrics have been fabricated or recorded. All evaluation tasks (T1–T3), counterbalancing rules (`A -> B` vs. `B -> A` for Rhino 8 + Grasshopper vs. `https://ghviz.vercel.app`), the 10-item SUS instrument, and semi-structured interview prompts are finalized in [User-Study-Protocol.md](./User-Study-Protocol.md) for `n = 8–12` AEC participants. Once sessions are executed, raw participant results will be appended here to test **RQ1** (verification speed), **RQ2** (comprehension accuracy), and **RQ3** (SUS & collaborative usability).
