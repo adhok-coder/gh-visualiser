@@ -35,7 +35,10 @@ function GHGroupNodeInner({ data }: NodeProps<GHGroupFlowNode>) {
         isUser ? 'border-2 border-dashed' : 'border border-dashed'
       }`}
     >
-      <div className="px-2 pt-1 flex items-center gap-1.5">
+      <div
+        className="gh-group-drag-handle pointer-events-auto cursor-grab active:cursor-grabbing px-2 pt-1 min-h-[22px] inline-flex items-center gap-1.5"
+        title="Drag label to move entire group"
+      >
         <span
           className={`text-[10px] font-semibold px-1.5 py-0.2 rounded ${
             isUser
@@ -46,7 +49,7 @@ function GHGroupNodeInner({ data }: NodeProps<GHGroupFlowNode>) {
           }`}
         >
           {isUser ? 'Note Group: ' : ''}
-          {data.label}
+          {data.label || 'Group'}
         </span>
         {data.description && (
           <span

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useCallback, useEffect } from 'react';
+import { useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   ReactFlow,
   Background,
@@ -166,7 +166,8 @@ export default function GHCanvas({ document }: GHCanvasProps) {
           type: 'ghGroup',
           position: { x: bounds.x, y: bounds.y },
           selectable: false,
-          draggable: false,
+          draggable: true,
+          dragHandle: '.gh-group-drag-handle',
           zIndex: -20,
           data: {
             label: g.nickName || g.name,
@@ -190,7 +191,8 @@ export default function GHCanvas({ document }: GHCanvasProps) {
           type: 'ghGroup',
           position: { x: bounds.x, y: bounds.y },
           selectable: false,
-          draggable: false,
+          draggable: true,
+          dragHandle: '.gh-group-drag-handle',
           zIndex: -10,
           data: {
             label: ug.name,
@@ -349,9 +351,81 @@ export default function GHCanvas({ document }: GHCanvasProps) {
     [renderDoc.wires, selectedNodeId, paramAccessMap, canvasTheme, topologyOverlay, criticalWireSet],
   );
 
+  const groupMembersMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const g of renderDoc.groups) {
+      map.set(`author-group-${g.instanceGuid}`, g.memberGuids);
+    }
+    for (const ug of userGroups) {
+      map.set(`user-group-${ug.id}`, ug.memberIds);
+    }
+    return map;
+  }, [renderDoc.groups, userGroups]);
+
+  const groupDragRef = useRef<{
+    groupId: string;
+    startGroupPos: NodePosition;
+    memberStarts: Record<string, NodePosition>;
+  } | null>(null);
+
+  const handleNodeDragStart: OnNodeDrag<AnyFlowNode> = useCallback(
+    (_event, node) => {
+      if (node.type !== 'ghGroup') {
+        groupDragRef.current = null;
+        return;
+      }
+      const memberIds = groupMembersMap.get(node.id) ?? [];
+      const memberStarts: Record<string, NodePosition> = {};
+      for (const id of memberIds) {
+        const comp = compMap.get(id);
+        if (comp) {
+          memberStarts[id] = getComponentPosition(comp);
+        }
+      }
+      groupDragRef.current = {
+        groupId: node.id,
+        startGroupPos: { x: node.position.x, y: node.position.y },
+        memberStarts,
+      };
+    },
+    [groupMembersMap, compMap, getComponentPosition],
+  );
+
+  const handleNodeDrag: OnNodeDrag<AnyFlowNode> = useCallback(
+    (_event, node) => {
+      const drag = groupDragRef.current;
+      if (!drag || node.type !== 'ghGroup' || drag.groupId !== node.id) return;
+      const dx = node.position.x - drag.startGroupPos.x;
+      const dy = node.position.y - drag.startGroupPos.y;
+      setNodes((prev) =>
+        prev.map((n) => {
+          const start = drag.memberStarts[n.id];
+          if (!start) return n;
+          return { ...n, position: { x: start.x + dx, y: start.y + dy } };
+        }),
+      );
+    },
+    [setNodes],
+  );
+
   // Persist moved node positions only when drag ends — keeps dragging 60fps smooth
   const handleNodeDragStop: OnNodeDrag<AnyFlowNode> = useCallback(
-    (_event, _node, draggedNodes) => {
+    (_event, node, draggedNodes) => {
+      const drag = groupDragRef.current;
+      if (drag && node.type === 'ghGroup' && drag.groupId === node.id) {
+        const dx = node.position.x - drag.startGroupPos.x;
+        const dy = node.position.y - drag.startGroupPos.y;
+        const updates: Record<string, NodePosition> = {};
+        for (const [id, start] of Object.entries(drag.memberStarts)) {
+          updates[id] = { x: start.x + dx, y: start.y + dy };
+        }
+        groupDragRef.current = null;
+        if (Object.keys(updates).length > 0) {
+          setNodePositions(updates);
+        }
+        return;
+      }
+
       const updates: Record<string, NodePosition> = {};
       for (const n of draggedNodes) {
         if (n.type === 'ghComponent') {
@@ -456,6 +530,8 @@ export default function GHCanvas({ document }: GHCanvasProps) {
         zoomOnDoubleClick={false}
         selectionMode={SelectionMode.Partial}
         onNodesChange={onNodesChange}
+        onNodeDragStart={handleNodeDragStart}
+        onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
         onNodeClick={handleNodeClick}
         onNodeDoubleClick={handleNodeDoubleClick}
@@ -483,7 +559,7 @@ export default function GHCanvas({ document }: GHCanvasProps) {
       {/* Authentic Grasshopper navigation hint */}
       <div className="absolute bottom-3 left-14 z-10 pointer-events-none hidden md:block">
         <div className="px-2.5 py-1 rounded-md bg-surface/90 border border-border text-[11px] text-muted shadow">
-          Drag nodes to move · Drag ports to connect · Click wire + Del to disconnect · Right/Middle-drag to pan · Scroll to zoom · Ctrl+G to group
+          Drag nodes or group labels to move · Drag ports to connect · Click wire + Del to disconnect · Right/Middle-drag to pan · Ctrl+G to group
         </div>
       </div>
     </div>
