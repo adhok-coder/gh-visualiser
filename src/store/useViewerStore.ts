@@ -83,6 +83,8 @@ interface ViewerState {
   userGroups: UserGroup[];
   nodePositions: Record<string, NodePosition>;
   groupModalOpen: boolean;
+  pdfReportOpen: boolean;
+  pdfCanvasImage: string | null;
   clusterPath: Array<{ name: string; doc: GHDocument }>;
 
   setDocument: (
@@ -108,6 +110,8 @@ interface ViewerState {
   clearCompareDocument: () => void;
   openGroupModal: () => void;
   closeGroupModal: () => void;
+  openPdfReport: (canvasImage: string | null) => void;
+  closePdfReport: () => void;
 
   setNodePosition: (id: string, pos: NodePosition) => void;
   setNodePositions: (updates: Record<string, NodePosition>) => void;
@@ -164,6 +168,8 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   userGroups: [],
   nodePositions: {},
   groupModalOpen: false,
+  pdfReportOpen: false,
+  pdfCanvasImage: null,
   clusterPath: [],
 
   setDocument: (doc, fileName = '', overrideOverlay) => {
@@ -245,6 +251,8 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   clearCompareDocument: () => set({ compareDocument: null, compareFileName: '' }),
   openGroupModal: () => set({ groupModalOpen: true }),
   closeGroupModal: () => set({ groupModalOpen: false }),
+  openPdfReport: (canvasImage) => set({ pdfReportOpen: true, pdfCanvasImage: canvasImage }),
+  closePdfReport: () => set({ pdfReportOpen: false }),
 
   setNodePosition: (id, pos) => {
     const { userComments, userGroups, nodePositions, fileName } = get();

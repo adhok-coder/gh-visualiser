@@ -134,3 +134,17 @@ body {
 .node-highlight {
   animation: pulse-highlight 1.5s ease-in-out 3;
 }
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

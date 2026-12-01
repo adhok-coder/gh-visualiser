@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { useReactFlow } from '@xyflow/react';
+import { getNodesBounds, getViewportForBounds, useReactFlow } from '@xyflow/react';
 import { toPng } from 'html-to-image';
 import {
   Search,
@@ -46,7 +46,7 @@ const GROUP_COLORS = [
 ];
 
 export function CanvasControls({ document }: CanvasControlsProps) {
-  const { fitView, setCenter, getNode } = useReactFlow();
+  const { fitView, setCenter, getNode, getNodes } = useReactFlow();
   const {
     searchQuery,
     searchResults,
@@ -81,6 +81,7 @@ export function CanvasControls({ document }: CanvasControlsProps) {
     groupModalOpen,
     openGroupModal,
     closeGroupModal,
+    openPdfReport,
     selectNode,
   } = useViewerStore();
 
@@ -92,6 +93,8 @@ export function CanvasControls({ document }: CanvasControlsProps) {
   const [groupColor, setGroupColor] = useState(GROUP_COLORS[0].value);
   const [copiedJson, setCopiedJson] = useState(false);
   const [copiedGhx, setCopiedGhx] = useState(false);
+  const [exportingPng, setExportingPng] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [pasteStatus, setPasteStatus] = useState<'idle' | 'error'>('idle');
   const [shareState, setShareState] = useState<'idle' | 'saving' | 'copied'>('idle');
   const [shareConfirmOpen, setShareConfirmOpen] = useState(false);
@@ -240,27 +243,40 @@ export function CanvasControls({ document }: CanvasControlsProps) {
     }
   };
 
+  const captureCanvasPngDataUrl = async (): Promise<string | null> => {
+    const viewportEl = window.document.querySelector('.react-flow__viewport') as HTMLElement | null;
+    if (!viewportEl) return null;
+
+    const nodes = getNodes();
+    const bounds =
+      nodes.length > 0 ? getNodesBounds(nodes) : { x: 0, y: 0, width: 1400, height: 900 };
+    const pad = 80;
+    const rawW = Math.max(800, bounds.width + pad * 2);
+    const rawH = Math.max(500, bounds.height + pad * 2);
+    const scale = Math.min(2.5, Math.max(1.2, 3200 / Math.max(rawW, rawH)));
+    const imageWidth = Math.min(4800, Math.round(rawW * scale));
+    const imageHeight = Math.min(3600, Math.round(rawH * scale));
+    const viewport = getViewportForBounds(bounds, imageWidth, imageHeight, 0.2, 3, 0.06);
+
+    return toPng(viewportEl, {
+      backgroundColor: canvasTheme === 'classic' ? '#dbd6ca' : '#141414',
+      width: imageWidth,
+      height: imageHeight,
+      pixelRatio: 2,
+      style: {
+        width: `${imageWidth}px`,
+        height: `${imageHeight}px`,
+        transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
+      },
+    });
+  };
+
   const handleExportPng = async () => {
-    const el = window.document.querySelector('.react-flow__renderer') as HTMLElement | null;
-    if (!el) return;
+    if (exportingPng) return;
+    setExportingPng(true);
     try {
-      const dataUrl = await toPng(el, {
-        backgroundColor: canvasTheme === 'classic' ? '#dbd6ca' : '#141414',
-        pixelRatio: 2,
-        filter: (node) => {
-          const cls = (node as HTMLElement)?.className;
-          if (typeof cls === 'string') {
-            if (
-              cls.includes('react-flow__controls') ||
-              cls.includes('react-flow__minimap') ||
-              cls.includes('gh-no-export')
-            ) {
-              return false;
-            }
-          }
-          return true;
-        },
-      });
+      const dataUrl = await captureCanvasPngDataUrl();
+      if (!dataUrl) return;
       const a = window.document.createElement('a');
       a.href = dataUrl;
       const base = sanitizeDownloadName(fileName || document.metadata.name || 'definition');
@@ -268,6 +284,27 @@ export function CanvasControls({ document }: CanvasControlsProps) {
       a.click();
     } catch (err) {
       console.error('PNG export failed:', err);
+    } finally {
+      setExportingPng(false);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      let dataUrl: string | null = null;
+      try {
+        dataUrl = await captureCanvasPngDataUrl();
+      } catch {
+        dataUrl = null;
+      }
+      openPdfReport(dataUrl);
+      setTimeout(() => {
+        window.print();
+      }, 220);
+    } finally {
+      setExportingPdf(false);
     }
   };
 
@@ -514,19 +551,21 @@ export function CanvasControls({ document }: CanvasControlsProps) {
           </button>
           <button
             onClick={handleExportPng}
-            className="px-2 py-1 rounded-md text-[11px] flex items-center gap-1 text-muted hover:text-foreground hover:bg-surface-hover transition-colors"
-            title="Download high-res PNG snapshot of the canvas"
+            disabled={exportingPng}
+            className="px-2 py-1 rounded-md text-[11px] flex items-center gap-1 text-muted hover:text-foreground hover:bg-surface-hover transition-colors disabled:opacity-60"
+            title="Download crisp full-resolution PNG snapshot of the canvas"
           >
             <ImageIcon className="w-3 h-3" />
-            PNG
+            {exportingPng ? 'Exporting…' : 'PNG'}
           </button>
           <button
-            onClick={() => window.print()}
-            className="px-2 py-1 rounded-md text-[11px] flex items-center gap-1 text-muted hover:text-foreground hover:bg-surface-hover transition-colors"
-            title="Print or Save PDF summary report"
+            onClick={handleExportPdf}
+            disabled={exportingPdf}
+            className="px-2 py-1 rounded-md text-[11px] flex items-center gap-1 text-muted hover:text-foreground hover:bg-surface-hover transition-colors disabled:opacity-60"
+            title="Preview and Print / Save PDF documentation report"
           >
             <Printer className="w-3 h-3" />
-            PDF
+            {exportingPdf ? 'Preparing…' : 'PDF'}
           </button>
           <button
             onClick={async () => {
