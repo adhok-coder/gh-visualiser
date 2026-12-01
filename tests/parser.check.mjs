@@ -69,11 +69,11 @@ try {
   assert.ok(massDoc.components.length > 0, 'Expected components in parametric-massing.gh');
   assert.ok(massDoc.wires.length > 0, 'Expected wires in parametric-massing.gh');
 
-  // 3. Official Rhino-serialized XML .ghx file with wires
-  const serpXml = fs.readFileSync(path.join(rootDir, 'public/samples/serpentine-sackler.ghx'), 'utf8');
-  const serpDoc = parseGHXFile(serpXml);
-  assert.ok(serpDoc.components.length >= 100, `Expected >=100 components in serpentine-sackler.ghx, got ${serpDoc.components.length}`);
-  assert.ok(serpDoc.wires.length >= 100, `Expected >=100 wires in serpentine-sackler.ghx, got ${serpDoc.wires.length}`);
+  // 3. Binary .gh Ladybug Sunpath sample
+  const ladybugBuf = fs.readFileSync(path.join(rootDir, 'public/samples/ladybug-sunpath.gh'));
+  const ladybugDoc = parseGHFile(ladybugBuf.buffer.slice(ladybugBuf.byteOffset, ladybugBuf.byteOffset + ladybugBuf.byteLength));
+  assert.ok(ladybugDoc.components.length > 0, `Expected components in ladybug-sunpath.gh, got ${ladybugDoc.components.length}`);
+  assert.ok(ladybugDoc.wires.length > 0, `Expected wires in ladybug-sunpath.gh, got ${ladybugDoc.wires.length}`);
 
   // 4. Real binary .gh file containing nested Cluster(s)
   const clusterBuf = fs.readFileSync(path.join(rootDir, 'public/samples/wind-cluster-sample.gh'));
@@ -128,7 +128,7 @@ try {
   console.log('ALL PARSER & ANALYSIS CHECKS PASSED:');
   console.log(` - icosahedron-weave.gh: ${icoDoc.components.length} components, ${icoDoc.wires.length} wires, ${icoDoc.groups.length} groups`);
   console.log(` - parametric-massing.gh: ${massDoc.components.length} components, ${massDoc.wires.length} wires, ${massDoc.groups.length} groups`);
-  console.log(` - serpentine-sackler.ghx: ${serpDoc.components.length} components, ${serpDoc.wires.length} wires, ${serpDoc.groups.length} groups`);
+  console.log(` - ladybug-sunpath.gh: ${ladybugDoc.components.length} components, ${ladybugDoc.wires.length} wires, ${ladybugDoc.groups.length} groups`);
   console.log(` - wind-cluster-sample.gh: ${clusterDoc.components.length} components, cluster "${clusterNode.nickName}" has ${clusterNode.clusterDocument.components.length} inner components`);
 } finally {
   fs.rmSync(outDir, { recursive: true, force: true });

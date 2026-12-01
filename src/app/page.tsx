@@ -39,9 +39,9 @@ const SAMPLE_FILES = [
     path: "/samples/parametric-massing.gh",
   },
   {
-    label: "Serpentine Sackler",
-    ext: ".ghx",
-    path: "/samples/serpentine-sackler.ghx",
+    label: "Ladybug Sunpath",
+    ext: ".gh",
+    path: "/samples/ladybug-sunpath.gh",
   },
   {
     label: "Wind + Cluster",
