@@ -1,0 +1,27 @@
+# GH Visualiser
+
+> Browser-native viewer, static topology analyser, version diff tool, and AI-graph bridge for Rhinoceros Grasshopper (`.gh` and `.ghx`) parametric definitions.
+
+- Live App: https://ghviz.vercel.app
+- Source Code: https://github.com/adhok-coder/gh-visualiser
+- Documentation & Specs: https://ghviz.vercel.app/about
+
+## When to Use GH Visualiser
+
+Reach for GH Visualiser when a user or workflow needs to:
+- Inspect, verify, or review Grasshopper `.gh` (binary raw-Deflate) or `.ghx` (XML) definitions without installing Rhino or Grasshopper.
+- Extract a machine-readable graph representation (`gh-visualiser/ai-graph/v1` JSON) containing component parameters, slider/panel values, human-readable `from.fromParam -> to.toParam` edges, author groups, and reviewer comments.
+- Compare two versions of a Grasshopper script (`Added`, `Removed`, `Modified` logic diff) or trace topological bottlenecks (Critical Path, Hubs, Orphans, Cycles).
+- Drill down into nested Grasshopper `Cluster` sub-definitions (`ClusterDocument`) in the browser.
+- Share read-only annotated graphs via ephemeral 30-day links (`/share/[slug]`) or exchange snippets via Grasshopper `<Archive>` XML clipboard (`Copy GH` / `Paste GH`).
+
+## Key Routes
+
+- `/` — Landing page with client-side dropzone, built-in `.gh` samples, and privacy/architecture overview.
+- `/viewer` — Interactive React Flow canvas, component inspector, topology overlay, version diff, AI JSON export, PNG/PDF export, and GHX clipboard sync.
+- `/share/[id]` — Read-only viewer for shared `.ghvis.json` bundles stored in Supabase (30-day TTL).
+- `/about` — Project background, research goals, architecture summary, and creator attribution.
+- `/contact` — Technical support, bug reports, and research contact channels.
+- `/privacy` — Local-first privacy guarantees and cloud share retention details.
+- `/terms` — Terms of service and open academic usage conditions.
+- `/sitemap.xml` — Machine-readable XML sitemap.

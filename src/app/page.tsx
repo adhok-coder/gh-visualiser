@@ -50,6 +50,52 @@ const SAMPLE_FILES = [
   },
 ];
 
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      name: "GH Visualiser",
+      applicationCategory: "DesignApplication",
+      operatingSystem: "Web Browser",
+      url: "https://ghviz.vercel.app",
+      description:
+        "Browser-native Grasshopper (.gh/.ghx) graph visualiser, topology analyser, version diff tool, and AI-graph bridge.",
+      keywords: [
+        "Grasshopper viewer",
+        "Grasshopper .gh online viewer",
+        "Rhino Grasshopper visualiser",
+        "parametric design",
+      ],
+      author: {
+        "@type": "Person",
+        name: "Adhokshaja",
+      },
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+      },
+    },
+    {
+      "@type": "Organization",
+      name: "GH Visualiser",
+      url: "https://ghviz.vercel.app",
+      sameAs: ["https://github.com/adhok-coder/gh-visualiser"],
+      contactPoint: {
+        "@type": "ContactPoint",
+        contactType: "technical support",
+        email: "adhokshajakalal@gmail.com",
+        url: "https://ghviz.vercel.app/contact",
+      },
+      address: {
+        "@type": "PostalAddress",
+        addressCountry: "IN",
+      },
+    },
+  ],
+};
+
 export default function HomePage() {
   const router = useRouter();
   const [isDragging, setIsDragging] = useState(false);
@@ -114,6 +160,10 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
+      />
       {/* Header */}
       <header className="border-b border-border px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -262,6 +312,14 @@ export default function HomePage() {
 
         <footer className="mt-16 text-center text-xs text-muted flex flex-wrap items-center justify-center gap-3">
           <span>GH Visualiser · Thesis Project · Created by Adhokshaja · 2026</span>
+          <span>·</span>
+          <Link href="/about" className="hover:text-foreground underline underline-offset-4">
+            About
+          </Link>
+          <span>·</span>
+          <Link href="/contact" className="hover:text-foreground underline underline-offset-4">
+            Contact
+          </Link>
           <span>·</span>
           <Link href="/privacy" className="hover:text-foreground underline underline-offset-4">
             Privacy Policy
