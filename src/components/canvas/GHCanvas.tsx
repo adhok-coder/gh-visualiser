@@ -10,6 +10,7 @@ import {
   useNodesState,
   type Node,
   type Edge,
+  type Connection,
   type OnNodeDrag,
   type OnSelectionChangeParams,
 } from '@xyflow/react';
@@ -402,6 +403,35 @@ export default function GHCanvas({ document }: GHCanvasProps) {
     [setSelectedNodeIds, selectNode],
   );
 
+  const connectWire = useViewerStore((s) => s.connectWire);
+  const removeWires = useViewerStore((s) => s.removeWires);
+
+  const handleConnect = useCallback(
+    (connection: Connection) => {
+      if (
+        connection.source &&
+        connection.sourceHandle &&
+        connection.target &&
+        connection.targetHandle
+      ) {
+        connectWire(
+          connection.source,
+          connection.sourceHandle,
+          connection.target,
+          connection.targetHandle,
+        );
+      }
+    },
+    [connectWire],
+  );
+
+  const handleEdgesDelete = useCallback(
+    (deletedEdges: Edge[]) => {
+      removeWires(deletedEdges.map((e) => e.id));
+    },
+    [removeWires],
+  );
+
   return (
     <div
       className="w-full h-full relative"
@@ -415,8 +445,9 @@ export default function GHCanvas({ document }: GHCanvasProps) {
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         nodesDraggable={true}
-        nodesConnectable={false}
+        nodesConnectable={true}
         elementsSelectable={true}
+        deleteKeyCode={['Backspace', 'Delete']}
         selectionOnDrag={true}
         panOnDrag={[1, 2]}
         zoomOnScroll={true}
@@ -430,6 +461,8 @@ export default function GHCanvas({ document }: GHCanvasProps) {
         onNodeDoubleClick={handleNodeDoubleClick}
         onPaneClick={handlePaneClick}
         onSelectionChange={handleSelectionChange}
+        onConnect={handleConnect}
+        onEdgesDelete={handleEdgesDelete}
         fitView
         fitViewOptions={{ padding: 0.12 }}
         minZoom={0.05}
@@ -450,7 +483,7 @@ export default function GHCanvas({ document }: GHCanvasProps) {
       {/* Authentic Grasshopper navigation hint */}
       <div className="absolute bottom-3 left-14 z-10 pointer-events-none hidden md:block">
         <div className="px-2.5 py-1 rounded-md bg-surface/90 border border-border text-[11px] text-muted shadow">
-          Drag nodes to move · Right/Middle-drag to pan · Scroll to zoom · Left-drag box or Shift+Click to select &amp; Group (Ctrl+G)
+          Drag nodes to move · Drag ports to connect · Click wire + Del to disconnect · Right/Middle-drag to pan · Scroll to zoom · Ctrl+G to group
         </div>
       </div>
     </div>

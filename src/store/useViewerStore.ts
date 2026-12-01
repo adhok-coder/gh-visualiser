@@ -112,6 +112,13 @@ interface ViewerState {
   setNodePosition: (id: string, pos: NodePosition) => void;
   setNodePositions: (updates: Record<string, NodePosition>) => void;
   resetNodePositions: () => void;
+  connectWire: (
+    sourceComponentId: string,
+    sourceParamId: string,
+    targetComponentId: string,
+    targetParamId: string,
+  ) => void;
+  removeWires: (wireIds: string[]) => void;
 
   addComment: (componentId: string, text: string, author?: string) => void;
   deleteComment: (componentId: string, commentId: string) => void;
@@ -257,6 +264,64 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
     const { userComments, userGroups, fileName } = get();
     saveOverlay(fileName, { comments: userComments, groups: userGroups, positions: {} });
     set({ nodePositions: {} });
+  },
+
+  connectWire: (sourceComponentId, sourceParamId, targetComponentId, targetParamId) => {
+    if (!sourceComponentId || !targetComponentId || !sourceParamId || !targetParamId) return;
+    if (sourceComponentId === targetComponentId) return;
+    const { document, clusterPath } = get();
+    const targetDoc =
+      clusterPath.length > 0 ? clusterPath[clusterPath.length - 1].doc : document;
+    if (!targetDoc) return;
+    const exists = targetDoc.wires.some(
+      (w) =>
+        w.sourceComponentId === sourceComponentId &&
+        w.sourceParamId === sourceParamId &&
+        w.targetComponentId === targetComponentId &&
+        w.targetParamId === targetParamId,
+    );
+    if (exists) return;
+
+    const newWire = {
+      id: `${sourceParamId}->${targetParamId}`,
+      sourceComponentId,
+      sourceParamId,
+      targetComponentId,
+      targetParamId,
+    };
+    const nextDoc: GHDocument = {
+      ...targetDoc,
+      wires: [...targetDoc.wires, newWire],
+    };
+    if (clusterPath.length > 0) {
+      const nextStack = clusterPath.map((entry, idx) =>
+        idx === clusterPath.length - 1 ? { ...entry, doc: nextDoc } : entry,
+      );
+      set({ clusterPath: nextStack });
+    } else {
+      set({ document: nextDoc });
+    }
+  },
+
+  removeWires: (wireIds) => {
+    if (wireIds.length === 0) return;
+    const { document, clusterPath } = get();
+    const targetDoc =
+      clusterPath.length > 0 ? clusterPath[clusterPath.length - 1].doc : document;
+    if (!targetDoc) return;
+    const removeSet = new Set(wireIds);
+    const nextDoc: GHDocument = {
+      ...targetDoc,
+      wires: targetDoc.wires.filter((w) => !removeSet.has(w.id)),
+    };
+    if (clusterPath.length > 0) {
+      const nextStack = clusterPath.map((entry, idx) =>
+        idx === clusterPath.length - 1 ? { ...entry, doc: nextDoc } : entry,
+      );
+      set({ clusterPath: nextStack });
+    } else {
+      set({ document: nextDoc });
+    }
   },
 
   addComment: (componentId, text, author = 'Reviewer') => {

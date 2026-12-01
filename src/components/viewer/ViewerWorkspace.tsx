@@ -14,6 +14,8 @@ import {
 import { ReactFlowProvider } from "@xyflow/react";
 import dynamic from "next/dynamic";
 import { useViewerStore } from "@/store/useViewerStore";
+import { parseGHXFile } from "@/lib/parser";
+import { isGrasshopperXmlClipboard } from "@/lib/parser/ghx-clipboard";
 import type { GHDocument } from "@/lib/types/gh-schema";
 
 const GHCanvas = dynamic(
@@ -104,6 +106,32 @@ export default function ViewerWorkspace({
       window.removeEventListener("pointerup", handlePointerUp);
     };
   }, [isResizing]);
+
+  // Allow Ctrl+V anywhere on the canvas (outside text inputs) to paste Grasshopper XML
+  useEffect(() => {
+    const handlePaste = async (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      if (!isGrasshopperXmlClipboard(text)) return;
+      e.preventDefault();
+      try {
+        const pasted = parseGHXFile(text);
+        useViewerStore.getState().setDocument(pasted, "clipboard.ghx");
+      } catch {
+        // Ignore malformed clipboard XML
+      }
+    };
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, []);
 
   const activeDoc =
     clusterPath.length > 0 ? clusterPath[clusterPath.length - 1].doc : document;

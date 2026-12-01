@@ -23,11 +23,13 @@ import {
   Activity,
   GitCompareArrows,
   Link2,
+  ClipboardPaste,
 } from 'lucide-react';
 import { useViewerStore } from '@/store/useViewerStore';
 import { buildAIExportJson } from '@/lib/analysis/ai-export';
 import { buildAnnotatedBundle } from '@/lib/analysis/bundle';
 import { parseGHFile, parseGHXFile } from '@/lib/parser';
+import { isGrasshopperXmlClipboard, serializeDocumentToGhx } from '@/lib/parser/ghx-clipboard';
 import { sanitizeDownloadName } from '@/lib/security/sanitize';
 import type { GHDocument } from '@/lib/types/gh-schema';
 
@@ -89,6 +91,8 @@ export function CanvasControls({ document }: CanvasControlsProps) {
   const [groupDesc, setGroupDesc] = useState('');
   const [groupColor, setGroupColor] = useState(GROUP_COLORS[0].value);
   const [copiedJson, setCopiedJson] = useState(false);
+  const [copiedGhx, setCopiedGhx] = useState(false);
+  const [pasteStatus, setPasteStatus] = useState<'idle' | 'error'>('idle');
   const [shareState, setShareState] = useState<'idle' | 'saving' | 'copied'>('idle');
   const [shareConfirmOpen, setShareConfirmOpen] = useState(false);
   const [lastShare, setLastShare] = useState<{
@@ -523,6 +527,56 @@ export function CanvasControls({ document }: CanvasControlsProps) {
           >
             <Printer className="w-3 h-3" />
             PDF
+          </button>
+          <button
+            onClick={async () => {
+              try {
+                const xml = serializeDocumentToGhx(document, {
+                  selectedIds: selectedNodeIds,
+                  nodePositions,
+                });
+                await navigator.clipboard.writeText(xml);
+                setCopiedGhx(true);
+                setTimeout(() => setCopiedGhx(false), 1800);
+              } catch {
+                // Ignore clipboard permission errors
+              }
+            }}
+            className="px-2 py-1 rounded-md text-[11px] flex items-center gap-1 text-muted hover:text-foreground hover:bg-surface-hover transition-colors"
+            title={
+              selectedNodeIds.length > 0
+                ? `Copy ${selectedNodeIds.length} selected component(s) for Grasshopper (Ctrl+V in Rhino/GH)`
+                : 'Copy canvas as Grasshopper XML (Ctrl+V in Rhino/GH)'
+            }
+          >
+            {copiedGhx ? <Check className="w-3 h-3 text-accent" /> : <Copy className="w-3 h-3" />}
+            {copiedGhx ? 'Copied GH' : 'Copy GH'}
+          </button>
+          <button
+            onClick={async () => {
+              try {
+                const text = await navigator.clipboard.readText();
+                if (!isGrasshopperXmlClipboard(text)) {
+                  setPasteStatus('error');
+                  setTimeout(() => setPasteStatus('idle'), 2000);
+                  return;
+                }
+                const pasted = parseGHXFile(text);
+                useViewerStore.getState().setDocument(pasted, 'clipboard.ghx');
+              } catch {
+                setPasteStatus('error');
+                setTimeout(() => setPasteStatus('idle'), 2000);
+              }
+            }}
+            className={`px-2 py-1 rounded-md text-[11px] flex items-center gap-1 transition-colors ${
+              pasteStatus === 'error'
+                ? 'bg-red-500/15 text-red-400'
+                : 'text-muted hover:text-foreground hover:bg-surface-hover'
+            }`}
+            title="Paste Grasshopper XML copied with Ctrl+C from Rhino/Grasshopper"
+          >
+            <ClipboardPaste className="w-3 h-3" />
+            {pasteStatus === 'error' ? 'No GH XML' : 'Paste GH'}
           </button>
           <button
             onClick={handleCopyJson}
