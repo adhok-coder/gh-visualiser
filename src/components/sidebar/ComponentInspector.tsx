@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   X,
   ArrowRight,
@@ -14,14 +14,28 @@ import {
   FolderPlus,
   FolderKanban,
   Layers,
+  Power,
+  Unplug,
+  ToggleLeft,
+  Palette,
+  ListChecks,
+  AlertTriangle,
 } from 'lucide-react';
-import type { GHDocument } from '@/lib/types/gh-schema';
-import { useViewerStore } from '@/store/useViewerStore';
+import type { GHComponent, GHDocument, GHParameter, GHWire } from '@/lib/types/gh-schema';
+import { simulateDataTrees } from '@/lib/analysis/data-tree';
+import { useViewerStore, type ParamModifierKey } from '@/store/useViewerStore';
 import { GHComponentIcon } from '@/components/canvas/GHComponentIcon';
 
 interface ComponentInspectorProps {
   document: GHDocument;
 }
+
+const MODIFIER_BUTTONS: Array<{ key: ParamModifierKey; label: string; title: string }> = [
+  { key: 'flatten', label: '↓', title: 'Flatten' },
+  { key: 'graft', label: '↑', title: 'Graft' },
+  { key: 'simplify', label: 'S', title: 'Simplify' },
+  { key: 'reverse', label: 'R', title: 'Reverse' },
+];
 
 export default function ComponentInspector({ document }: ComponentInspectorProps) {
   const {
@@ -35,11 +49,18 @@ export default function ComponentInspector({ document }: ComponentInspectorProps
     removeMemberFromUserGroup,
     openGroupModal,
     enterCluster,
+    updateComponentEmbeddedData,
+    updateComponentMeta,
+    toggleParamModifier,
+    removeWires,
+    removeComponents,
   } = useViewerStore();
   const [commentText, setCommentText] = useState('');
+  const treeSim = useMemo(() => simulateDataTrees(document), [document]);
 
   const component = document.components.find((c) => c.instanceGuid === selectedNodeId);
   if (!component) return null;
+  const lacingWarning = treeSim.componentWarnings[component.instanceGuid];
 
   const memberGroups = userGroups.filter((g) => g.memberIds.includes(component.instanceGuid));
   const availableGroups = userGroups.filter((g) => !g.memberIds.includes(component.instanceGuid));
@@ -50,6 +71,9 @@ export default function ComponentInspector({ document }: ComponentInspectorProps
   const comments = userComments[component.instanceGuid] ?? [];
   const embedded = component.embeddedData;
 
+  const updateEmbedded = (patch: Record<string, unknown>) =>
+    updateComponentEmbeddedData(component.instanceGuid, patch);
+
   const handleSubmitComment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!commentText.trim()) return;
@@ -57,44 +81,183 @@ export default function ComponentInspector({ document }: ComponentInspectorProps
     setCommentText('');
   };
 
+  const renderParamList = (
+    params: GHParameter[],
+    isInput: boolean,
+    wires: GHWire[],
+  ) => {
+    if (params.length === 0) {
+      return (
+        <p className="text-xs text-muted">
+          {isInput ? 'No input parameters.' : 'No output parameters.'}
+        </p>
+      );
+    }
+
+    return (
+      <div className="space-y-1.5">
+        {params.map((param, idx) => {
+          const linkedWires = wires.filter((w) =>
+            isInput ? w.targetParamId === param.instanceGuid : w.sourceParamId === param.instanceGuid,
+          );
+          return (
+            <div
+              key={param.instanceGuid || idx}
+              className="p-2 rounded-lg bg-background/50 border border-border text-xs space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-neutral-200 truncate">
+                  {param.name}{' '}
+                  <span className="text-muted font-normal">({param.nickName})</span>
+                </span>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-hover text-muted shrink-0">
+                  {treeSim.paramShapes[param.instanceGuid]?.pathNotation ?? param.access} ·{' '}
+                  {treeSim.paramShapes[param.instanceGuid]?.cardinality ?? param.access}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {MODIFIER_BUTTONS.map((m) => {
+                  const active = Boolean(param[m.key]);
+                  return (
+                    <button
+                      key={m.key}
+                      type="button"
+                      onClick={() =>
+                        toggleParamModifier(
+                          component.instanceGuid,
+                          param.instanceGuid,
+                          isInput,
+                          m.key,
+                        )
+                      }
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono border transition-colors ${
+                        active
+                          ? 'bg-indigo-600 border-indigo-500 text-white'
+                          : 'bg-surface border-border text-muted hover:text-foreground'
+                      }`}
+                      title={`${m.title} (${active ? 'On' : 'Off'})`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {linkedWires.length > 0 && (
+                <div className="space-y-1">
+                  {linkedWires.map((w) => {
+                    const peer: GHComponent | undefined = compById.get(
+                      isInput ? w.sourceComponentId : w.targetComponentId,
+                    );
+                    return (
+                      <div key={w.id} className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            selectNode(isInput ? w.sourceComponentId : w.targetComponentId)
+                          }
+                          className="flex items-center gap-1 text-[11px] text-accent hover:underline truncate"
+                        >
+                          {isInput ? <ArrowLeft className="w-3 h-3 shrink-0" /> : <ArrowRight className="w-3 h-3 shrink-0" />}
+                          <span className="truncate">
+                            {isInput ? 'from' : 'to'} {peer?.name ?? 'Unknown'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeWires([w.id])}
+                          className="text-muted hover:text-error p-0.5 rounded shrink-0"
+                          title="Disconnect wire"
+                        >
+                          <Unplug className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <div className="p-4 space-y-5 text-sm">
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-accent/15 text-accent font-semibold">
               {component.category}
             </span>
-            {!component.isEnabled && (
-              <span className="text-[10px] uppercase px-2 py-0.5 rounded bg-neutral-700 text-neutral-300">
-                Disabled
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={() =>
+                updateComponentMeta(component.instanceGuid, { isEnabled: !component.isEnabled })
+              }
+              className={`inline-flex items-center gap-1 text-[10px] uppercase px-2 py-0.5 rounded border transition-colors ${
+                component.isEnabled
+                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'bg-neutral-700/70 border-neutral-600 text-neutral-300 hover:bg-neutral-700'
+              }`}
+              title="Toggle component Enabled / Disabled"
+            >
+              <Power className="w-2.5 h-2.5" />
+              {component.isEnabled ? 'Enabled' : 'Disabled'}
+            </button>
           </div>
-          <div className="flex items-center gap-2 mt-1.5">
+          <div className="flex items-center gap-2">
             <span className="p-1.5 rounded bg-background border border-border text-accent shrink-0">
               <GHComponentIcon name={component.name} category={component.category} className="w-4 h-4" />
             </span>
             <h2 className="text-base font-semibold break-words">{component.name}</h2>
           </div>
-          {component.nickName && component.nickName !== component.name && (
-            <p className="text-xs text-muted">Nickname: {component.nickName}</p>
-          )}
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="text-muted shrink-0">Nickname:</span>
+            <input
+              type="text"
+              value={component.nickName}
+              onChange={(e) =>
+                updateComponentMeta(component.instanceGuid, { nickName: e.target.value })
+              }
+              className="flex-1 min-w-0 px-2 py-0.5 rounded bg-background border border-border text-xs text-foreground focus:outline-none focus:border-accent"
+            />
+          </div>
         </div>
-        <button
-          onClick={() => selectNode(null)}
-          className="p-1 rounded hover:bg-surface-hover text-muted hover:text-foreground shrink-0"
-          title="Close inspector"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => removeComponents([component.instanceGuid])}
+            className="p-1 rounded hover:bg-red-500/15 text-muted hover:text-error"
+            title="Delete component from canvas"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => selectNode(null)}
+            className="p-1 rounded hover:bg-surface-hover text-muted hover:text-foreground"
+            title="Close inspector"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {component.description && (
         <p className="text-xs text-neutral-300 leading-relaxed bg-background/60 p-2.5 rounded-lg border border-border">
           {component.description}
         </p>
+      )}
+
+      {lacingWarning && (
+        <div className="p-2.5 rounded-lg bg-amber-950/30 border border-amber-700/40 text-[11px] text-amber-200 flex items-start gap-2">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+          <span>{lacingWarning}</span>
+        </div>
       )}
 
       {component.clusterDocument && (
@@ -112,51 +275,175 @@ export default function ComponentInspector({ document }: ComponentInspectorProps
         </button>
       )}
 
-      {/* Embedded Data */}
+      {/* Interactive Slider Editor */}
       {embedded?.kind === 'slider' && (
-        <div className="p-3 rounded-lg bg-background/60 border border-border space-y-1.5">
+        <div className="p-3 rounded-lg bg-background/60 border border-border space-y-2.5">
           <div className="flex items-center gap-1.5 text-xs font-medium text-neutral-200">
             <SlidersHorizontal className="w-3.5 h-3.5 text-accent" />
             Numeric Slider
           </div>
-          <div className="grid grid-cols-3 gap-2 text-xs font-mono pt-1">
-            <div>
+          <input
+            type="range"
+            min={Number(embedded.min ?? 0)}
+            max={Number(embedded.max ?? 1)}
+            step={
+              Number(embedded.digits ?? 2) > 0
+                ? Number((1 / 10 ** Math.min(4, Number(embedded.digits ?? 2))).toFixed(4))
+                : 1
+            }
+            value={Number(embedded.value ?? 0)}
+            onChange={(e) => updateEmbedded({ value: Number(e.target.value) })}
+            className="w-full accent-[#4ade80] cursor-pointer"
+          />
+          <div className="grid grid-cols-3 gap-2 text-xs font-mono">
+            <label className="space-y-0.5">
               <div className="text-[10px] text-muted">Min</div>
-              <div>{String(embedded.min)}</div>
-            </div>
-            <div>
+              <input
+                type="number"
+                step="any"
+                value={Number(embedded.min ?? 0)}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v)) updateEmbedded({ min: v });
+                }}
+                className="w-full px-1.5 py-1 rounded bg-background border border-border text-xs focus:outline-none focus:border-accent"
+              />
+            </label>
+            <label className="space-y-0.5">
               <div className="text-[10px] text-muted">Value</div>
-              <div className="text-accent font-semibold">{String(embedded.value)}</div>
-            </div>
-            <div>
+              <input
+                type="number"
+                step="any"
+                value={Number(embedded.value ?? 0)}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v)) updateEmbedded({ value: v });
+                }}
+                className="w-full px-1.5 py-1 rounded bg-background border border-accent/50 text-accent font-semibold text-xs focus:outline-none focus:border-accent"
+              />
+            </label>
+            <label className="space-y-0.5">
               <div className="text-[10px] text-muted">Max</div>
-              <div>{String(embedded.max)}</div>
-            </div>
+              <input
+                type="number"
+                step="any"
+                value={Number(embedded.max ?? 1)}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v)) updateEmbedded({ max: v });
+                }}
+                className="w-full px-1.5 py-1 rounded bg-background border border-border text-xs focus:outline-none focus:border-accent"
+              />
+            </label>
           </div>
         </div>
       )}
 
+      {/* Interactive Boolean Toggle */}
+      {embedded?.kind === 'toggle' && (
+        <div className="p-3 rounded-lg bg-background/60 border border-border flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-neutral-200">
+            <ToggleLeft className="w-4 h-4 text-accent" />
+            Boolean Toggle
+          </div>
+          <button
+            type="button"
+            onClick={() => updateEmbedded({ value: !Boolean(embedded.value) })}
+            className={`px-3 py-1 rounded-md text-xs font-bold uppercase border transition-colors ${
+              embedded.value
+                ? 'bg-emerald-600 border-emerald-500 text-white'
+                : 'bg-neutral-800 border-neutral-600 text-neutral-200 hover:bg-neutral-700'
+            }`}
+          >
+            {embedded.value ? 'True' : 'False'}
+          </button>
+        </div>
+      )}
+
+      {/* Interactive Value List */}
+      {embedded?.kind === 'valueList' && (
+        <div className="p-3 rounded-lg bg-background/60 border border-border space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-neutral-200">
+            <ListChecks className="w-3.5 h-3.5 text-accent" />
+            Value List
+          </div>
+          {Array.isArray(embedded.items) && embedded.items.length > 0 ? (
+            <select
+              value={Number(embedded.selectedIndex ?? 0)}
+              onChange={(e) => {
+                const idx = Number(e.target.value);
+                const list = embedded.items as Array<{ name: string; expression?: string }>;
+                updateEmbedded({
+                  selectedIndex: idx,
+                  items: list.map((it, i) => ({ ...it, selected: i === idx })),
+                });
+              }}
+              className="w-full px-2 py-1.5 rounded bg-background border border-border text-xs text-foreground focus:outline-none focus:border-accent"
+            >
+              {(embedded.items as Array<{ name: string; expression?: string }>).map((it, i) => (
+                <option key={`${it.name}-${i}`} value={i}>
+                  {it.name} {it.expression ? `(${it.expression})` : ''}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <p className="text-xs text-muted">No list items parsed from file.</p>
+          )}
+        </div>
+      )}
+
+      {/* Interactive Colour Swatch */}
+      {embedded?.kind === 'swatch' && (
+        <div className="p-3 rounded-lg bg-background/60 border border-border flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-neutral-200">
+            <Palette className="w-4 h-4 text-accent" />
+            Colour Swatch
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono text-muted">
+              {String(embedded.color ?? '#ffffff')}
+            </span>
+            <input
+              type="color"
+              value={String(embedded.color ?? '#ffffff')}
+              onChange={(e) => updateEmbedded({ color: e.target.value })}
+              className="w-8 h-6 rounded border border-border cursor-pointer bg-transparent p-0"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Panel Editor */}
       {embedded?.kind === 'panel' && (
         <div className="p-3 rounded-lg bg-amber-950/20 border border-amber-800/30 space-y-1.5">
           <div className="flex items-center gap-1.5 text-xs font-medium text-amber-300">
             <FileText className="w-3.5 h-3.5" />
             Panel Text
           </div>
-          <pre className="text-xs font-mono text-amber-100/90 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
-            {String(embedded.text || '(empty)')}
-          </pre>
+          <textarea
+            rows={4}
+            value={String(embedded.text ?? '')}
+            onChange={(e) => updateEmbedded({ text: e.target.value })}
+            placeholder="Enter panel text..."
+            className="w-full text-xs font-mono text-amber-100/95 bg-black/35 border border-amber-800/40 rounded p-2 focus:outline-none focus:border-amber-500 resize-y"
+          />
         </div>
       )}
 
+      {/* Editable Script */}
       {embedded?.kind === 'script' && (
         <div className="p-3 rounded-lg bg-purple-950/20 border border-purple-800/30 space-y-1.5">
           <div className="flex items-center gap-1.5 text-xs font-medium text-purple-300">
             <Code2 className="w-3.5 h-3.5" />
             Embedded Script
           </div>
-          <pre className="text-[11px] font-mono text-neutral-200 whitespace-pre-wrap break-words max-h-56 overflow-y-auto bg-black/40 p-2 rounded">
-            {String(embedded.code ?? '')}
-          </pre>
+          <textarea
+            rows={7}
+            value={String(embedded.code ?? '')}
+            onChange={(e) => updateEmbedded({ code: e.target.value })}
+            spellCheck={false}
+            className="w-full text-[11px] font-mono text-neutral-200 bg-black/45 border border-purple-800/40 rounded p-2 focus:outline-none focus:border-purple-400 resize-y"
+          />
         </div>
       )}
 
@@ -166,48 +453,7 @@ export default function ComponentInspector({ document }: ComponentInspectorProps
           <ArrowRight className="w-3.5 h-3.5" />
           Inputs ({component.inputs.length})
         </h3>
-        {component.inputs.length === 0 ? (
-          <p className="text-xs text-muted">No input parameters.</p>
-        ) : (
-          <div className="space-y-1.5">
-            {component.inputs.map((inp, idx) => {
-              const sources = incomingWires.filter((w) => w.targetParamId === inp.instanceGuid);
-              return (
-                <div
-                  key={inp.instanceGuid || idx}
-                  className="p-2 rounded-lg bg-background/50 border border-border text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-neutral-200">
-                      {inp.name}{' '}
-                      <span className="text-muted font-normal">({inp.nickName})</span>
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-hover text-muted">
-                      {inp.access}
-                    </span>
-                  </div>
-                  {sources.length > 0 && (
-                    <div className="mt-1.5 space-y-1">
-                      {sources.map((w) => {
-                        const src = compById.get(w.sourceComponentId);
-                        return (
-                          <button
-                            key={w.id}
-                            onClick={() => selectNode(w.sourceComponentId)}
-                            className="flex items-center gap-1 text-[11px] text-accent hover:underline"
-                          >
-                            <ArrowLeft className="w-3 h-3" />
-                            from {src?.name ?? 'Unknown'}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {renderParamList(component.inputs, true, incomingWires)}
       </div>
 
       {/* Outputs */}
@@ -216,48 +462,7 @@ export default function ComponentInspector({ document }: ComponentInspectorProps
           <ArrowLeft className="w-3.5 h-3.5" />
           Outputs ({component.outputs.length})
         </h3>
-        {component.outputs.length === 0 ? (
-          <p className="text-xs text-muted">No output parameters.</p>
-        ) : (
-          <div className="space-y-1.5">
-            {component.outputs.map((out, idx) => {
-              const targets = outgoingWires.filter((w) => w.sourceParamId === out.instanceGuid);
-              return (
-                <div
-                  key={out.instanceGuid || idx}
-                  className="p-2 rounded-lg bg-background/50 border border-border text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-neutral-200">
-                      {out.name}{' '}
-                      <span className="text-muted font-normal">({out.nickName})</span>
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-hover text-muted">
-                      {out.access}
-                    </span>
-                  </div>
-                  {targets.length > 0 && (
-                    <div className="mt-1.5 space-y-1">
-                      {targets.map((w) => {
-                        const tgt = compById.get(w.targetComponentId);
-                        return (
-                          <button
-                            key={w.id}
-                            onClick={() => selectNode(w.targetComponentId)}
-                            className="flex items-center gap-1 text-[11px] text-accent hover:underline"
-                          >
-                            <ArrowRight className="w-3 h-3" />
-                            to {tgt?.name ?? 'Unknown'}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {renderParamList(component.outputs, false, outgoingWires)}
       </div>
 
       {/* Comments Layer */}

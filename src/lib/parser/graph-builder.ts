@@ -74,6 +74,11 @@ function parseParameterChunk(chunk: GHChunkNode, isInput: boolean): GHParameter 
   const instanceGuid = getString(chunk, 'InstanceGuid', '');
   const typeName = getString(chunk, 'TypeHintID', '') || getString(chunk, 'Description', '');
   const access = accessLabel(getNumber(chunk, 'Access', 0));
+  const mapping = getNumber(chunk, 'Mapping', 0);
+  const flatten = mapping === 1 || getBool(chunk, 'Flatten', false);
+  const graft = mapping === 2 || getBool(chunk, 'Graft', false);
+  const simplify = getBool(chunk, 'SimplifyData', false) || getBool(chunk, 'Simplify', false);
+  const reverse = getBool(chunk, 'ReverseData', false) || getBool(chunk, 'Reverse', false);
   const sourceGuids = isInput ? extractSourceGuids(chunk) : [];
 
   return {
@@ -84,6 +89,10 @@ function parseParameterChunk(chunk: GHChunkNode, isInput: boolean): GHParameter 
     isInput,
     sourceGuids,
     access,
+    ...(flatten ? { flatten } : {}),
+    ...(graft ? { graft } : {}),
+    ...(simplify ? { simplify } : {}),
+    ...(reverse ? { reverse } : {}),
   };
 }
 
@@ -150,9 +159,48 @@ function extractEmbeddedData(
   }
 
   const toggleVal = getItem(container, 'ToggleValue');
-  if (toggleVal) {
+  if (toggleVal || name.toLowerCase().includes('boolean toggle')) {
     data.kind = 'toggle';
-    data.value = Boolean(toggleVal.value);
+    data.value = toggleVal ? Boolean(toggleVal.value) : false;
+    return data;
+  }
+
+  const listItemsChunk = findChunk(container, 'ListItems');
+  if (listItemsChunk || name.toLowerCase().includes('value list')) {
+    const items: Array<{ name: string; expression: string; selected: boolean }> = [];
+    if (listItemsChunk) {
+      for (const itemChunk of findChunks(listItemsChunk, 'ListItem')) {
+        items.push({
+          name: getString(itemChunk, 'Name', 'Item'),
+          expression: getString(itemChunk, 'Expression', ''),
+          selected: getBool(itemChunk, 'Selected', false),
+        });
+      }
+    }
+    const selIdx = Math.max(
+      0,
+      items.findIndex((x) => x.selected),
+    );
+    data.kind = 'valueList';
+    data.items = items;
+    data.selectedIndex = selIdx;
+    return data;
+  }
+
+  const swatchColor =
+    getColor(container, 'SwatchColor') ??
+    (name.toLowerCase().includes('swatch') ? getColor(container, 'Colour') : null);
+  if (swatchColor || name.toLowerCase().includes('swatch')) {
+    const c = swatchColor ?? { r: 255, g: 255, b: 255, a: 255 };
+    const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+    data.kind = 'swatch';
+    data.color = `#${toHex(c.r)}${toHex(c.g)}${toHex(c.b)}`;
+    return data;
+  }
+
+  if (name.toLowerCase() === 'button') {
+    data.kind = 'button';
+    data.pressed = getBool(container, 'Pressed', false);
     return data;
   }
 
@@ -369,6 +417,7 @@ export function buildDocumentFromArchive(root: GHChunkNode, clusterDepth = 0): G
 
     components.push({
       instanceGuid,
+      ...(typeGuid ? { objectGuid: typeGuid } : {}),
       name,
       nickName,
       description,

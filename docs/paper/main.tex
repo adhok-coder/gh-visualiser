@@ -1,0 +1,219 @@
+% =====================================================================
+%  GH Visualiser — Overleaf-Ready Academic Manuscript (IMRaD + CARS)
+%  Swap `article` for target venue class (elsarticle / IEEEtran / acmart)
+%  before peer-reviewed submission.
+%  Compile: pdflatex -> bibtex -> pdflatex -> pdflatex (or latexmk -pdf)
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\sisetup{detect-all=true}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\usepackage{xcolor}
+
+% Review macro for remaining Phase 1 empirical study placeholders
+\newcommand{\todo}[1]{\textcolor{red!75!black}{[\textbf{Pending:} #1]}}
+
+\title{\textbf{GH Visualiser}: Browser-Native Inspection, Topological Analysis, and AI-Graph Bridging for Rhinoceros Grasshopper Definitions}
+\author{Adhokshaja\thanks{Maintainer and corresponding author: \href{mailto:adhokshajakalal@gmail.com}{adhokshajakalal@gmail.com}. Live deployment: \url{https://ghviz.vercel.app}; source repository: \url{https://github.com/adhok-coder/gh-visualiser}.}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Visual Programming Languages (VPLs) such as Grasshopper 3D underpin parametric design and environmental simulation across Architecture, Engineering, and Construction (AEC), yet inspecting or reviewing a binary \texttt{.gh} file still requires launching Rhinoceros on a licensed workstation with matching plugins. Existing web-based viewers rely on remote geometry compute servers that upload proprietary models and omit static graph diagnostics or round-trip editing. We present \textbf{GH Visualiser} (\url{https://ghviz.vercel.app}; source at \url{https://github.com/adhok-coder/gh-visualiser}), a zero-install, browser-native TypeScript application that decodes raw-Deflate \texttt{.gh} archives and XML \texttt{.ghx} definitions completely client-side. The system extracts nested \texttt{ClusterDocument} sub-graphs recursively, renders interactive Grasshopper-faithful capsules and Fancy Wires with port wiring and group-wide dragging, computes Kahn-based critical paths, hubs, orphans, cycles, and version diffs, serializes deterministic \texttt{gh-visualiser/ai-graph/v1} JSON for language-model agents, and supports bidirectional Grasshopper XML clipboard copy/paste. Across a real-world benchmark of 179 definitions (104 local AEC files and 75 McNeel Discourse forum files), the parser succeeded on 178 of 178 valid files (10,111 components, 11,915 wires, and 30 nested clusters), cleanly rejecting one null-byte corrupted file. Production security hardening and a crossover human evaluation protocol ($n = 8$--$12$ participants) are documented, with empirical usability measurements explicitly deferred until Phase~1 user sessions are completed.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Grasshopper 3D; Visual Programming Languages; Computational Design; Static Graph Analysis; Parametric Model Inspection; AEC Software Engineering
+
+% =====================================================================
+\section{Introduction}\label{sec:intro}
+
+Visual Programming Languages (VPLs)---most notably Grasshopper 3D for Rhinoceros---are central to parametric form-finding, structural optimization, and environmental analysis in contemporary Architecture, Engineering, and Construction (AEC) practice. Despite their expressive power, parametric node-wire definitions suffer from well-documented software engineering fragility and maintenance bottlenecks during iterative design and multidisciplinary handoff~\citep{davis2013modelled}.
+
+In day-to-day AEC workflows, three practical barriers restrict how teams inspect and verify Grasshopper definitions. First, \emph{software and cold-start friction} prevents quick verification: even checking exposed slider inputs or component topology requires a licensed Rhino installation, compatible third-party plugins, and multi-minute startup delays. Second, \emph{binary opacity} isolates parametric logic from standard version control: production \texttt{.gh} files are raw-Deflate binary streams rather than human-readable text, preventing meaningful \texttt{git diff} inspection or lightweight peer review, while nested \texttt{Cluster} components hide internal sub-graphs. Third, \emph{AI-agent opacity} limits emerging agentic workflows, because large language models cannot parse raw binary streams or resolve disconnected \texttt{InstanceGuid} identifiers directly. Existing remote execution frameworks such as \texttt{Rhino.Compute}~\citep{mcneel2026compute} solve server-side geometry evaluation, but they require Rhino licensing, server infrastructure, and uploading proprietary intellectual property, without providing static critical-path diagnostics, non-destructive review overlays, or client-side clipboard round-tripping.
+
+\textbf{This paper contributes} (1)~a zero-install, browser-native binary \texttt{.gh} and XML \texttt{.ghx} parser with bounded decompression and recursive \texttt{ClusterDocument} extraction; (2)~a Grasshopper-faithful interactive canvas supporting port wiring, wire deletion, group-wide dragging, and bidirectional Grasshopper \texttt{<Archive>} XML clipboard round-tripping; (3)~client-side static topological analysis (Kahn critical path, hubs, orphans, and cycles), component-level version diffing, and non-destructive semantic annotations; and (4)~a hardened privacy-preserving cloud share architecture (\texttt{gh-visualiser/bundle/v1}) alongside a deterministic LLM context schema (\texttt{gh-visualiser/ai-graph/v1}). The remainder of this manuscript follows the IMRaD structure~\citep{swales1990genre}: \Cref{sec:methods} details the parsing, interaction, security, and evaluation methods; \Cref{sec:results} reports verified parser benchmarks, security audits, and pending human-study placeholders; \Cref{sec:discussion} discusses implications and limitations; and \Cref{sec:conclusion} concludes.
+
+% =====================================================================
+\section{System Architecture and Methods}\label{sec:methods}
+
+\subsection{Client-First Architecture and Technology Stack}
+
+GH Visualiser is implemented in TypeScript on Next.js (App Router) with React Flow (\texttt{@xyflow/react}) and Zustand state management (\Cref{fig:architecture}). Choosing pure client-side parsing via \texttt{pako} and \texttt{fast-xml-parser} ensures that proprietary AEC definitions never leave the user's browser unless the reviewer explicitly creates an optional 30-day read-only link. \Cref{tab:stack} summarizes the rationale and architectural tradeoffs across system layers.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.8cm and 1.1cm,
+    box/.style={draw, rounded corners=3pt, align=center, font=\small, minimum height=0.9cm, text width=3.4cm, fill=gray!6},
+    wide/.style={draw, rounded corners=3pt, align=center, font=\small, minimum height=0.9cm, text width=11.4cm, fill=blue!5},
+    arr/.style={-{Stealth[length=2.2mm]}, semithick}
+  ]
+    \node[wide] (input) {Input Ingestion: Dropzone / Samples (\texttt{.gh}, \texttt{.ghx}, \texttt{.ghvis.json}) or \texttt{Ctrl+V} Grasshopper XML};
+    \node[wide, below=0.55cm of input] (parser) {Client-Side Parser (\texttt{pako} raw-Deflate + \texttt{fast-xml-parser}) $\rightarrow$ Normalized \texttt{GHDocument}};
+    \node[box, below=0.75cm of parser] (topo) {Static Analyzers\\(Topology DP, Version Diff)};
+    \node[box, left=0.4cm of topo] (canvas) {Interactive Canvas\\(\texttt{@xyflow/react}, Wiring, Group Drag)};
+    \node[box, right=0.4cm of topo] (export) {Local Exports\\(AI JSON, \texttt{Copy GH}, PNG/PDF)};
+    \node[wide, below=0.75cm of topo] (share) {Non-Destructive Overlay (Groups, Comments) $\rightarrow$ \texttt{.ghvis.json} Bundle / Optional RLS Supabase Share};
+
+    \draw[arr] (input) -- (parser);
+    \draw[arr] (parser.south -| canvas.north) -- (canvas.north);
+    \draw[arr] (parser) -- (topo);
+    \draw[arr] (parser.south -| export.north) -- (export.north);
+    \draw[arr] (canvas.south) -- (share.north -| canvas.south);
+    \draw[arr] (topo) -- (share);
+    \draw[arr] (export.south) -- (share.north -| export.south);
+  \end{tikzpicture}
+  \caption{End-to-end client-first architecture of GH Visualiser.}
+  \label{fig:architecture}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Technology stack selection and architectural tradeoffs.}
+  \label{tab:stack}
+  \begin{tabular}{@{}p{2.7cm}p{3.4cm}p{8.2cm}@{}}
+    \toprule
+    \textbf{Layer} & \textbf{Chosen Stack} & \textbf{Primary Rationale \& Tradeoffs} \\
+    \midrule
+    Application & Next.js + TypeScript & Strict typing shared across parser, analyzers, React UI, and \texttt{/api/shares} routes; avoids SPA-only lack of SSR metadata on \texttt{/share/[id]}. \\
+    Canvas & \texttt{@xyflow/react} + Zustand & Hardware-accelerated pan/zoom, custom capsule nodes, Fancy Wire Bezier SVG edges, and port wiring; trades 5{,}000+ node WebGL particle throughput for crisp DOM typography. \\
+    Parsing & \texttt{pako} + \texttt{fast-xml-parser} & Zero-upload browser decoding preserves model confidentiality; avoids \texttt{Rhino.Compute} server and license dependencies. \\
+    Persistence & Supabase (PostgreSQL) & JSONB storage with Row-Level Security (RLS) and \texttt{SECURITY DEFINER} RPCs with 30-day TTL; avoids URL hash length limits (2--8\,KB). \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Binary \texttt{.gh}, XML \texttt{.ghx}, and Nested Cluster Parsing}
+
+Grasshopper \texttt{.gh} archives are raw Deflate streams (lacking zlib/gzip headers) encoding a recursive \texttt{GH\_Chunk} / \texttt{GH\_Item} tree. The binary reader (\texttt{binary-reader.ts}) attempts raw Deflate decompression first, falling back to standard zlib/gzip inflate and UTF-8 XML detection. Each chunk header encodes a 7-bit length-prefixed UTF-8 name, 32-bit index, item count, and sub-chunk count.
+
+During graph construction (\texttt{graph-builder.ts}), input parameters store \texttt{Source} GUID references pointing to upstream output \texttt{InstanceGuid}s. Because Grasshopper allows both multi-port components and standalone single-parameter nodes (e.g., Number Sliders, Panels, Relays), the builder constructs a global parameter-owner map prior to resolving directed \texttt{GHWire} edges. Nested \texttt{Cluster} nodes carry compressed inner definitions inside \texttt{ClusterDocument} \texttt{gh\_bytearray} items (\texttt{type\_code = 20}), which are decoded recursively up to a depth limit of 5 into \texttt{component.clusterDocument} for in-browser breadcrumb drilldown.
+
+\subsection{Interactive Editing, Clipboard Round-Tripping, and Reporting}
+
+To support lightweight review adjustments outside Rhino, the canvas (\texttt{GHCanvas.tsx}) enables port-to-port wire creation (\texttt{connectWire}), wire deletion via \texttt{Delete}/\texttt{Backspace} (\texttt{removeWires}), semantic grouping (\texttt{Ctrl+G}), and smooth group-wide translation by dragging any Author Group or Semantic Group header bar. Furthermore, \texttt{ghx-clipboard.ts} implements bidirectional interoperability with Grasshopper's native \texttt{<Archive>} clipboard XML:
+\begin{itemize}
+  \item \textbf{Grasshopper $\rightarrow$ GH Visualiser:} Clicking \textbf{Paste GH} or pressing \texttt{Ctrl+V} parses copied Grasshopper XML fragments directly onto the canvas.
+  \item \textbf{GH Visualiser $\rightarrow$ Grasshopper:} Clicking \textbf{Copy GH} serializes active or selected components, coordinates, slider bounds/values, panel text, and edited wires into \texttt{<Archive>} XML ready for \texttt{Ctrl+V} pasting onto a live Grasshopper canvas.
+\end{itemize}
+For offline handoff, \texttt{CanvasControls.tsx} exports full-resolution PNG diagrams (computed via \texttt{getNodesBounds} and \texttt{getViewportForBounds} up to $4800\times3600$ pixels at \texttt{pixelRatio: 2}), while \texttt{PrintReport.tsx} formats a printable light-mode PDF documentation report containing summary metrics, slider inputs, semantic groups, reviewer comments, and a component inventory.
+
+\subsection{Topological Analysis, Version Diffing, and AI Context Bridge}
+
+Static topology inspection (\texttt{topology.ts}) executes Kahn's topological sorting algorithm~\citep{kahn1962topological} to separate directed acyclic sub-graphs from cyclic feedback nodes (\texttt{cycleNodeIds}), followed by longest-path dynamic programming over the DAG to isolate the \emph{Critical Path} (\texttt{criticalPathNodeIds}, \texttt{criticalPathWireIds}), high-degree \emph{Hubs}, and disconnected \emph{Orphans} (excluding annotation-only \texttt{Bifocals} and \texttt{Scribble} nodes). Version comparison (\texttt{diff.ts}) matches components by \texttt{instanceGuid} across two documents and classifies additions, removals, and structural modifications (renames, enable-state toggles, slider/panel/script mutations, and sorted input-source wiring changes).
+
+To bridge binary \texttt{.gh} graphs to LLM workflows, \texttt{buildAIExportJson} (\texttt{ai-export.ts}) emits the deterministic \texttt{gh-visualiser/ai-graph/v1} JSON schema containing a plain-English \texttt{summary}, normalized component \texttt{nodes} (names, nicknames, categories, ports, embedded slider/panel/expression data, and reviewer comments), human-readable \texttt{from.fromParam -> to.toParam} \texttt{connections}, and semantic group boundaries.
+
+\subsection{Security Hardening and Agent Readiness}
+
+Defensive controls span four layers: (1)~HTTP headers in \texttt{next.config.ts} (\texttt{Content-Security-Policy}, \texttt{Strict-Transport-Security}, \texttt{X-Frame-Options: DENY}, \texttt{X-Content-Type-Options: nosniff}, and disabled \texttt{X-Powered-By}); (2)~parser denial-of-service caps (\SI{10}{\mega\byte} upload cap, \SI{25}{\mega\byte} Deflate decompression cap, 64-level chunk recursion cap, 50{,}000 children-per-chunk cap, and \texttt{processEntities: false} XML XXE protection); (3)~API hardening on \texttt{/api/shares} (\SI{4}{\mega\byte} JSON cap, \texttt{\_\_proto\_\_}/\texttt{constructor}/\texttt{prototype} stripping in \texttt{sanitizeBundle}, and sliding-window IP rate limits); and (4)~database isolation in Supabase where direct \texttt{SELECT} is blocked via RLS and all access routes through \texttt{SECURITY DEFINER} RPCs with a 30-day TTL and SHA-256 \texttt{deleteToken} revocation. Agent discoverability is provided via \texttt{/llms.txt}, \texttt{/sitemap.xml}, \texttt{SoftwareApplication} JSON-LD metadata, and \texttt{Accept: text/markdown} content negotiation in \texttt{src/proxy.ts}.
+
+\subsection{Evaluation Methodology}
+
+We evaluate GH Visualiser through two complementary tracks:
+\begin{enumerate}
+  \item \textbf{Automated Corpus \& Security Verification:} Stress-testing \texttt{parseGHFile}/\texttt{parseGHXFile} across 179 real-world definitions (104 local AEC definitions plus 75 McNeel Discourse forum definitions), running the continuous regression suite (\texttt{npm test}), auditing live production headers/endpoints, and inspecting external URL reputation and agent-readiness telemetry.
+  \item \textbf{Within-Subjects Crossover Human Study (Protocol):} Defined in \texttt{docs/User-Study-Protocol.md} for $n = 8$--$12$ AEC practitioners/students comparing Rhino~8 + Grasshopper (Condition~A) against \url{https://ghviz.vercel.app} (Condition~B) with counterbalanced order across two comparable definition sets on three tasks: T1 quick file verification (seconds, binary accuracy), T2 logic comprehension (seconds, 0--4 rubric), and T3 semantic grouping/comment/export (pass/assisted/fail), followed by the 10-item System Usability Scale (SUS, 0--100)~\citep{brooke1996sus} and a 5-minute semi-structured debrief.
+\end{enumerate}
+
+% =====================================================================
+\section{Results}\label{sec:results}
+
+\subsection{Real-World Parser Stress Benchmarks and Regression Suite}
+
+\Cref{tab:corpus} presents observed parsing outcomes across the 179-file evaluation corpus. All 178 valid files parsed without error (10{,}111 components, 11{,}915 wires, and 30 nested clusters). A single forum attachment (\texttt{224033\_42\_Bali.gh}) consisted of \SI{927}{\kilo\byte} of \texttt{0x00} null bytes and was cleanly rejected by the binary reader. In addition, the bundled sample regression suite (\texttt{npm test}) verifies deterministic counts across four representative samples: \texttt{icosahedron-weave.gh} (29 components, 32 wires, 31 groups), \texttt{parametric-massing.gh} (40 components, 28 wires, 0 groups), \texttt{ladybug-sunpath.gh} (42 components, 54 wires, 12 groups), and \texttt{wind-cluster-sample.gh} (160 components with nested \texttt{MeshPlane} cluster containing 7 inner components).
+
+\begin{table}[t]
+  \centering
+  \caption{Observed parser stress-test results across two real-world Grasshopper corpora.}
+  \label{tab:corpus}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    \textbf{Corpus} & \textbf{Tested} & \textbf{Valid Parsed} & \textbf{Success} & \textbf{Components} & \textbf{Wires} & \textbf{Clusters} \\
+    \midrule
+    Local AEC Portfolio & 104 & 104 / 104 & 100\% & 5{,}595 & 6{,}535 & 5 \\
+    McNeel Discourse Forum & 75 & 74 / 74 valid & 100\% valid & 4{,}516 & 5{,}380 & 25 \\
+    \midrule
+    \textbf{Combined Total} & \textbf{179} & \textbf{178 / 178 valid} & \textbf{100\% valid} & \textbf{10{,}111} & \textbf{11{,}915} & \textbf{30} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Security, Endpoint, and Agent-Readiness Verification}
+
+Production verification confirmed \texttt{npm audit} with 0 vulnerabilities, \texttt{HTTP 200} responses with CSP/HSTS/XFO headers across \texttt{/}, \texttt{/viewer}, \texttt{/privacy}, and \texttt{/terms}, strict \texttt{400}/\texttt{401}/\texttt{404} validation on malformed or unauthorized API requests, and full \texttt{POST 201 -> GET 200 -> DELETE 200 -> GET 404} lifecycle enforcement against Supabase. A VirusTotal URL scan on \texttt{2026-11-30T03:40:20Z} across 93 engines reported 57 clean/harmless, 35 unrated, 0 suspicious, and 1 heuristic flag (\texttt{LevelBlue}: \texttt{phishing}, common on shared \texttt{*.vercel.app} subdomains).
+
+An automated \texttt{Is Agentic} audit of \url{https://ghviz.vercel.app} (\texttt{2026-12-01T09:57:51.949Z}) scored the initial deployment at \textbf{68 / 100} (Essential: 60/80, Recommended: 6.7/20, Bonus: +1), identifying missing \texttt{Accept: text/markdown} negotiation, \texttt{/llms.txt}, \texttt{/sitemap.xml}, JSON-LD metadata, and \texttt{/about}/\texttt{/contact} trust pages. Those remediations have since been implemented in the codebase; re-running the live \texttt{Is Agentic} scan after deployment remains to be verified.
+
+\subsection{Empirical Human User Study Results}
+
+\todo{Phase~1 user study sessions have not yet been executed. In accordance with research-integrity rules, no synthetic timing, accuracy, or SUS values are reported here. Once $n = 8$--$12$ crossover sessions are completed per \texttt{docs/User-Study-Protocol.md}, populate \Cref{tab:userstudy} with observed measurements.}
+
+\begin{table}[t]
+  \centering
+  \caption{Placeholder summary table for Phase~1 within-subjects crossover evaluation ($n = 8$--$12$).}
+  \label{tab:userstudy}
+  \begin{tabular}{@{}p{4.8cm}rrr@{}}
+    \toprule
+    \textbf{Metric} & \textbf{Rhino 8 + GH (A)} & \textbf{GH Visualiser (B)} & \textbf{Paired Difference} \\
+    \midrule
+    T1 Verification Time (\si{\second}) & \todo{TBD} & \todo{TBD} & \todo{TBD} \\
+    T1 Accuracy (\%; Correct / Total) & \todo{TBD} & \todo{TBD} & \todo{TBD} \\
+    T2 Comprehension Time (\si{\second}) & \todo{TBD} & \todo{TBD} & \todo{TBD} \\
+    T2 Comprehension Score (0--4) & \todo{TBD} & \todo{TBD} & \todo{TBD} \\
+    T3 Documentation Task (Pass / Total) & --- & \todo{TBD} & --- \\
+    System Usability Scale (SUS, 0--100) & --- & \todo{TBD} & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Discussion and Limitations}\label{sec:discussion}
+
+\subsection{Theoretical and Practical Implications}
+
+GH Visualiser demonstrates that decoupling \emph{parametric graph inspection} from \emph{3D geometry execution} resolves key coordination bottlenecks identified in prior parametric software-engineering literature~\citep{davis2013modelled}. Practically, AEC project managers, reviewers, and educators can inspect inputs, trace dataflow hubs, diff revisions, and annotate logic in seconds on any browser without Rhino licenses or plugin alignment. Furthermore, exposing normalized \texttt{gh-visualiser/ai-graph/v1} JSON alongside \texttt{Copy GH} XML establishes a transparent bridge between binary VPLs and AI coding assistants.
+
+\subsection{Limitations and Future Work}
+
+Four boundaries constrain the current work and guide future extensions:
+\begin{enumerate}
+  \item \textbf{No Live Geometry Execution:} GH Visualiser performs static graph and metadata inspection; it does not evaluate RhinoCommon geometry kernels or preview 3D B-Rep/mesh viewports.
+  \item \textbf{Internalized Binary Geometry in Clipboard Export:} Reconstructed \texttt{<Archive>} XML generated by \texttt{Copy GH} preserves component topology, bounds, sliders, panels, expressions, and wires, but cannot round-trip binary internalized geometry blobs stored inside \texttt{.gh} parameters.
+  \item \textbf{Headless Agent Endpoint:} While \texttt{gh-visualiser/ai-graph/v1} is generated client-side, exposing a headless JSON/MCP endpoint (e.g., \texttt{/api/shares/[slug]?format=ai-graph}) remains future work.
+  \item \textbf{Pending Empirical Generalizability:} Usability and speedup claims depend on completing the planned $n = 8$--$12$ crossover study, whose single-session sample size and selected test scripts will still bound broad statistical generalization.
+\end{enumerate}
+
+% =====================================================================
+\section{Conclusion}\label{sec:conclusion}
+
+We introduced GH Visualiser, an open-source, browser-native inspector, static topological analyzer, version diff engine, and AI-graph bridge for Grasshopper definitions. Verified across 178 valid real-world \texttt{.gh}/\texttt{.ghx} files (10{,}111 components, 11{,}915 wires, 30 clusters) and hardened with client-side decompression bounds and RLS-isolated sharing, the platform removes Rhino cold-start barriers for parametric model review while preserving model confidentiality. Completing the Phase~1 crossover user study and publishing a Zenodo-archived \texttt{v1.0.0} release represent the immediate next milestones.
+
+% =====================================================================
+\section*{Declarations}
+\textbf{Funding:} This research received no external grant funding.\\
+\textbf{Conflicts of interest:} The author declares no competing financial or non-financial interests.\\
+\textbf{Code and data availability:} Source code, sample definitions, and regression tests are archived at \url{https://github.com/adhok-coder/gh-visualiser} under the MIT License (\texttt{CITATION.cff} provided; Zenodo DOI pending \texttt{v1.0.0} release).\\
+\textbf{Use of AI tools:} AI coding and writing assistants were used during software implementation, test verification, and manuscript preparation; all code behavior, benchmark counts, and security checks were directly executed and verified against the repository.
+
+% =====================================================================
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useCallback, useEffect, useRef } from 'react';
+import { useMemo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ReactFlow,
   Background,
@@ -10,6 +10,7 @@ import {
   useNodesState,
   type Node,
   type Edge,
+  type OnEdgesChange,
   type Connection,
   type OnNodeDrag,
   type OnSelectionChangeParams,
@@ -18,6 +19,7 @@ import type { GHBounds, GHComponent, GHDocument } from '@/lib/types/gh-schema';
 import { useViewerStore, type NodePosition } from '@/store/useViewerStore';
 import { analyzeTopology } from '@/lib/analysis/topology';
 import { diffDocuments } from '@/lib/analysis/diff';
+import { simulateDataTrees } from '@/lib/analysis/data-tree';
 import { GHComponentNode, type GHComponentFlowNode, type TopologyTag } from './GHComponentNode';
 import { GHGroupNode, type GHGroupFlowNode } from './GHGroupNode';
 import { GHScribbleNode, type GHScribbleFlowNode } from './GHScribbleNode';
@@ -141,17 +143,6 @@ export default function GHCanvas({ document }: GHCanvasProps) {
     [nodePositions],
   );
 
-  // Build parameter access map so Fancy Wires show item vs list vs tree
-  const paramAccessMap = useMemo(() => {
-    const map = new Map<string, 'item' | 'list' | 'tree'>();
-    for (const c of renderDoc.components) {
-      for (const p of [...c.inputs, ...c.outputs]) {
-        if (p.instanceGuid) map.set(p.instanceGuid, p.access);
-      }
-    }
-    return map;
-  }, [renderDoc.components]);
-
   const computedNodes: AnyFlowNode[] = useMemo(() => {
     const list: AnyFlowNode[] = [];
 
@@ -207,14 +198,15 @@ export default function GHCanvas({ document }: GHCanvasProps) {
       }
     }
 
-    // 3. Scribble annotations
+    // 3. Scribble annotations (draggable)
     for (const ann of renderDoc.annotations) {
+      const scribbleId = `scribble-${ann.instanceGuid}`;
       list.push({
-        id: `scribble-${ann.instanceGuid}`,
+        id: scribbleId,
         type: 'ghScribble',
-        position: ann.position,
+        position: nodePositions[scribbleId] ?? ann.position,
         selectable: false,
-        draggable: false,
+        draggable: true,
         zIndex: -5,
         data: {
           text: ann.text,
@@ -292,6 +284,7 @@ export default function GHCanvas({ document }: GHCanvasProps) {
     userGroups,
     compMap,
     getComponentPosition,
+    nodePositions,
     userComments,
     categoryFilter,
     searchSet,
@@ -321,20 +314,20 @@ export default function GHCanvas({ document }: GHCanvasProps) {
     });
   }, [computedNodes, setNodes]);
 
+  const [selectedEdgeIds, setSelectedEdgeIds] = useState<string[]>([]);
+  const selectedEdgeSet = useMemo(() => new Set(selectedEdgeIds), [selectedEdgeIds]);
+
+  const treeSim = useMemo(() => simulateDataTrees(renderDoc), [renderDoc]);
+
   const edges: Edge[] = useMemo(
     () =>
       renderDoc.wires.map((w) => {
         const isHighlighted =
           selectedNodeId === w.sourceComponentId || selectedNodeId === w.targetComponentId;
+        const isEdgeSelected = selectedEdgeSet.has(w.id);
         const isCritical = topologyOverlay && criticalWireSet.has(w.id);
-        const srcAccess = paramAccessMap.get(w.sourceParamId) ?? 'item';
-        const tgtAccess = paramAccessMap.get(w.targetParamId) ?? 'item';
-        const access =
-          srcAccess === 'tree' || tgtAccess === 'tree'
-            ? 'tree'
-            : srcAccess === 'list' || tgtAccess === 'list'
-              ? 'list'
-              : 'item';
+        const access = treeSim.wireAccess[w.id] ?? 'item';
+        const treePreview = treeSim.wirePreview[w.id];
 
         return {
           id: w.id,
@@ -343,12 +336,21 @@ export default function GHCanvas({ document }: GHCanvasProps) {
           sourceHandle: w.sourceParamId,
           target: w.targetComponentId,
           targetHandle: w.targetParamId,
-          selected: isHighlighted,
-          zIndex: isHighlighted || isCritical ? 10 : 1,
-          data: { access, canvasTheme, isCritical },
+          selected: isEdgeSelected,
+          selectable: true,
+          zIndex: isEdgeSelected || isHighlighted || isCritical ? 10 : 1,
+          data: { access, canvasTheme, isCritical, isHighlighted, treePreview },
         };
       }),
-    [renderDoc.wires, selectedNodeId, paramAccessMap, canvasTheme, topologyOverlay, criticalWireSet],
+    [
+      renderDoc.wires,
+      selectedNodeId,
+      selectedEdgeSet,
+      treeSim,
+      canvasTheme,
+      topologyOverlay,
+      criticalWireSet,
+    ],
   );
 
   const groupMembersMap = useMemo(() => {
@@ -428,7 +430,7 @@ export default function GHCanvas({ document }: GHCanvasProps) {
 
       const updates: Record<string, NodePosition> = {};
       for (const n of draggedNodes) {
-        if (n.type === 'ghComponent') {
+        if (n.type === 'ghComponent' || n.type === 'ghScribble') {
           updates[n.id] = { x: n.position.x, y: n.position.y };
         }
       }
@@ -462,10 +464,11 @@ export default function GHCanvas({ document }: GHCanvasProps) {
   const handlePaneClick = useCallback(() => {
     selectNode(null);
     setSelectedNodeIds([]);
+    setSelectedEdgeIds([]);
   }, [selectNode, setSelectedNodeIds]);
 
   const handleSelectionChange = useCallback(
-    ({ nodes: selNodes }: OnSelectionChangeParams) => {
+    ({ nodes: selNodes, edges: selEdges }: OnSelectionChangeParams) => {
       const ids = selNodes
         .filter((n) => n.type === 'ghComponent')
         .map((n) => n.id);
@@ -473,12 +476,16 @@ export default function GHCanvas({ document }: GHCanvasProps) {
       if (ids.length === 1) {
         selectNode(ids[0]);
       }
+      setSelectedEdgeIds(selEdges.map((e) => e.id));
     },
     [setSelectedNodeIds, selectNode],
   );
 
   const connectWire = useViewerStore((s) => s.connectWire);
   const removeWires = useViewerStore((s) => s.removeWires);
+  const reconnectWire = useViewerStore((s) => s.reconnectWire);
+  const removeComponents = useViewerStore((s) => s.removeComponents);
+  const edgeReconnectSuccessful = useRef(true);
 
   const handleConnect = useCallback(
     (connection: Connection) => {
@@ -499,9 +506,77 @@ export default function GHCanvas({ document }: GHCanvasProps) {
     [connectWire],
   );
 
+  const handleEdgesChange: OnEdgesChange<Edge> = useCallback(
+    (changes) => {
+      const removedIds: string[] = [];
+      let nextSelected: Set<string> | null = null;
+      for (const ch of changes) {
+        if (ch.type === 'remove') {
+          removedIds.push(ch.id);
+        } else if (ch.type === 'select') {
+          if (!nextSelected) nextSelected = new Set(selectedEdgeIds);
+          if (ch.selected) nextSelected.add(ch.id);
+          else nextSelected.delete(ch.id);
+        }
+      }
+      if (nextSelected) {
+        setSelectedEdgeIds(Array.from(nextSelected));
+      }
+      if (removedIds.length > 0) {
+        removeWires(removedIds);
+        setSelectedEdgeIds((prev) => prev.filter((id) => !removedIds.includes(id)));
+      }
+    },
+    [selectedEdgeIds, removeWires],
+  );
+
   const handleEdgesDelete = useCallback(
     (deletedEdges: Edge[]) => {
-      removeWires(deletedEdges.map((e) => e.id));
+      const ids = deletedEdges.map((e) => e.id);
+      removeWires(ids);
+      setSelectedEdgeIds((prev) => prev.filter((id) => !ids.includes(id)));
+    },
+    [removeWires],
+  );
+
+  const handleNodesDelete = useCallback(
+    (deletedNodes: Node[]) => {
+      const compIds = deletedNodes.filter((n) => n.type === 'ghComponent').map((n) => n.id);
+      removeComponents(compIds);
+    },
+    [removeComponents],
+  );
+
+  const handleReconnectStart = useCallback(() => {
+    edgeReconnectSuccessful.current = false;
+  }, []);
+
+  const handleReconnect = useCallback(
+    (oldEdge: Edge, newConnection: Connection) => {
+      edgeReconnectSuccessful.current = true;
+      if (
+        newConnection.source &&
+        newConnection.sourceHandle &&
+        newConnection.target &&
+        newConnection.targetHandle
+      ) {
+        reconnectWire(oldEdge.id, {
+          sourceComponentId: newConnection.source,
+          sourceParamId: newConnection.sourceHandle,
+          targetComponentId: newConnection.target,
+          targetParamId: newConnection.targetHandle,
+        });
+      }
+    },
+    [reconnectWire],
+  );
+
+  const handleReconnectEnd = useCallback(
+    (_event: MouseEvent | TouchEvent, edge: Edge) => {
+      if (!edgeReconnectSuccessful.current) {
+        removeWires([edge.id]);
+      }
+      edgeReconnectSuccessful.current = true;
     },
     [removeWires],
   );
@@ -520,6 +595,7 @@ export default function GHCanvas({ document }: GHCanvasProps) {
         edgeTypes={edgeTypes}
         nodesDraggable={true}
         nodesConnectable={true}
+        edgesReconnectable={true}
         elementsSelectable={true}
         deleteKeyCode={['Backspace', 'Delete']}
         selectionOnDrag={true}
@@ -530,15 +606,20 @@ export default function GHCanvas({ document }: GHCanvasProps) {
         zoomOnDoubleClick={false}
         selectionMode={SelectionMode.Partial}
         onNodesChange={onNodesChange}
+        onEdgesChange={handleEdgesChange}
         onNodeDragStart={handleNodeDragStart}
         onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
         onNodeClick={handleNodeClick}
         onNodeDoubleClick={handleNodeDoubleClick}
+        onNodesDelete={handleNodesDelete}
         onPaneClick={handlePaneClick}
         onSelectionChange={handleSelectionChange}
         onConnect={handleConnect}
         onEdgesDelete={handleEdgesDelete}
+        onReconnectStart={handleReconnectStart}
+        onReconnect={handleReconnect}
+        onReconnectEnd={handleReconnectEnd}
         fitView
         fitViewOptions={{ padding: 0.12 }}
         minZoom={0.05}

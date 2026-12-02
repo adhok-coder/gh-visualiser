@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+title: "GH Visualiser: Browser-Native Inspection, Topological Analysis, and AI-Graph Bridging for Grasshopper Definitions"
+message: "If you use GH Visualiser in academic research or software workflows, please cite it using the metadata from this file."
+type: software
+authors:
+  - given-names: "Adhokshaja"
+    email: "adhokshajakalal@gmail.com"
+repository-code: "https://github.com/adhok-coder/gh-visualiser"
+url: "https://ghviz.vercel.app"
+license: MIT
+version: "1.0.0"
+date-released: "2026-12-01"
+keywords:
+  - Grasshopper
+  - Rhinoceros 3D
+  - Visual Programming Language
+  - Parametric Design
+  - AEC
+  - Computational Design
+  - Static Graph Analysis
+  - Topological Analysis
+  - AI Graph Bridge
+abstract: >-
+  GH Visualiser is a zero-install, browser-native inspector, static topological
+  analyser, version diff engine, and AI-graph bridge for Rhinoceros Grasshopper
+  (.gh and .ghx) parametric definitions. All binary raw-Deflate and XML parsing
+  executes client-side without requiring a Rhino installation or server-side
+  geometry compute engine.

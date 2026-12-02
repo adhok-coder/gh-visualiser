@@ -18,10 +18,15 @@ export interface GHParameter {
   sourceGuids: string[];
   persistentData?: unknown;
   access: 'item' | 'list' | 'tree';
+  flatten?: boolean;
+  graft?: boolean;
+  simplify?: boolean;
+  reverse?: boolean;
 }
 
 export interface GHComponent {
   instanceGuid: string;
+  objectGuid?: string;
   name: string;
   nickName: string;
   description: string;
