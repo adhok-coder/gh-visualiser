@@ -2,13 +2,11 @@
 
 **Browser-native viewer, static topology analyser, version diff engine, and AI-graph bridge for Rhinoceros Grasshopper (`.gh` and `.ghx`) definitions — no Rhino installation required.**
 
-[![Live App](https://img.shields.io/badge/Live%20App-ghviz.vercel.app-16a34a?style=flat-square)](https://ghviz.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
 <!-- Replace with your minted Zenodo DOI badge after tagging v1.0.0:
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX)
 -->
 
-- **Live Deployment:** [https://ghviz.vercel.app](https://ghviz.vercel.app)
 - **Source Repository:** [https://github.com/adhok-coder/gh-visualiser](https://github.com/adhok-coder/gh-visualiser)
 - **Technical Report:** [docs/Thesis-Architecture-and-Evaluation.md](./docs/Thesis-Architecture-and-Evaluation.md)
 - **LaTeX Manuscript:** [docs/paper/main.tex](./docs/paper/main.tex)
@@ -78,7 +76,7 @@ If you reference GH Visualiser in academic work, please cite the software metada
   title        = {{GH Visualiser}: Browser-Native Inspection, Topological Analysis, and AI-Graph Bridging for Grasshopper Definitions},
   year         = {2026},
   version      = {1.0.0},
-  url          = {https://ghviz.vercel.app},
+  url          = {https://github.com/adhok-coder/gh-visualiser},
   license      = {MIT}
 }
 ```
